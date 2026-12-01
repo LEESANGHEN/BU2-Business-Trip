@@ -8,7 +8,7 @@ var LANG_LABELS={ko:'한국어',en:'English',zhHans:'简体中文',zhHant:'繁�
 
 var I18N={
 ko:{
-  appTitle:'출장 일정 관리', connOk:'연결 정상', connChecking:'연결 확인', themeToggleTitle:'다크/라이트 모드 전환',
+  appTitle:'BU2 일정 관리', connOk:'연결 정상', connChecking:'연결 확인', themeToggleTitle:'다크/라이트 모드 전환',
   langSelectTitle:'언어 선택',
   tabHome:'🏠 홈', tabProjects:'🗂️ 프로젝트 관리', tabPedestal:'🧱 Pedestal 이력 관리', tabSetup:'🛠️ HQ 셋업 간트 차트', tabGantt:'📅 Field 셋업 간트 차트', tabPerson:'👤 인원 출장일', tabVision:'📊 월별 집계',
   btnExcel:'⬇ 엑셀', btnSheetsSettings:'⚙ Sheets 설정', btnSiteMgr:'사이트 관리', btnAddEvent:'★ 이벤트 등록', btnAddSchedule:'+ 출장 등록',
