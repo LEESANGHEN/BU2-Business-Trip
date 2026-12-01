@@ -587,7 +587,7 @@ function renderProjectsTable(rows){
   html+=thS('setupDone','colSetupDone2','셋업 완료','셋업 완료일 — 기본값은 출하일 2일 전이며, 수정 창에서 직접 바꿀 수 있습니다');
   html+=thS('shipDate','colShipDay','출하일');
   html+=thS('daysToShip','colTransferToShip','이관→출하','이관일부터 출하일까지 일수');
-  html+=thS('tripManager','colFieldSetupMgr','Field 셋업 담당');
+  // Field 셋업 담당 열은 화면에서 숨기고 수정 창(모달)에서만 기록한다 (2026-12-01 사용자 지시)
   html+=thS('status','colStatusHdr',t('mpStatus'));
   html+='</tr></thead><tbody>';
   rows.forEach(function(mp){html+=renderProjectRow(mp);});
@@ -676,7 +676,6 @@ function renderProjectRow(mp){
     +'<td>'+doneLbl+'</td>'
     +'<td>'+shipLbl+'</td>'
     +'<td>'+(days==null?'-':days+'일')+'</td>'
-    +'<td class="mp-ell mp-c-mgr" title="'+_esc(mp.tripManager||'')+'">'+_esc(mp.tripManager||'-')+'</td>'
     +'<td>'+_mpStatusBadge(_mpEffectiveStatus(mp))+'</td>'
     +'</tr>';
 }
