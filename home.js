@@ -139,7 +139,7 @@ function _homeDonutCardHtml(title,hintKey,filterKey,keyFn,subFn,labelFn,top){
     var click=x.go?' onclick="homeGoToProjectsBy(\''+filterKey+'\',this.getAttribute(\'data-v\'))"':'';
     segs+='<circle class="home-donut-seg'+(x.go?'':' nogo')+'" r="'+R+'" cx="21" cy="21" fill="none" stroke="'+x.color+'" stroke-width="6" stroke-dasharray="'+pct.toFixed(3)+' '+(100-pct).toFixed(3)+'" stroke-dashoffset="'+(25-cum).toFixed(3)+'" data-v="'+v+'"'+click+'><title>'+_homeEscAttr(x.label+' '+x.count+'대 ('+Math.round(pct)+'%)')+'</title></circle>';
     cum+=pct;
-    legend+='<div class="home-leg-row'+(x.go?'':' nogo')+'" data-v="'+v+'" data-tip="'+_homeEscAttr(x.tip)+'" onmouseenter="_homeShowChartTip(this)" onmouseleave="_homeHideChartTip()"'+click+'>'
+    legend+='<div class="home-leg-row'+(x.go?'':' nogo')+'" data-v="'+v+'" data-tip="'+_homeEscAttr(x.tip)+'" onmouseenter="_homeShowChartTip(this)" onmouseleave="_homeHideChartTipLater()"'+click+'>'
       +'<span class="home-bar-dot" style="background:'+x.color+'"></span><span class="home-leg-lbl" title="'+_homeEscAttr(x.label)+'">'+_esc(x.label)+'</span>'
       +'<span class="home-leg-n">'+x.count+'</span><span class="home-leg-pct">'+Math.round(pct)+'%</span></div>';
   });
@@ -189,7 +189,7 @@ function _homeTypeCardHtml(){
     var c=TYPE_COLOR[k]||'#888';
     var tip=names[k].length?names[k].sort(function(a,b){return a.localeCompare(b,'ko');}).join('\n'):t('homeTypeTipEmpty');
     return '<div class="home-bar-row"><span class="home-bar-dot" style="background:'+c+'"></span><span class="home-bar-lbl">'+_esc(t(o[1]))+'</span>'
-      +'<div class="home-bar-track" style="cursor:pointer" data-tip="'+_homeEscAttr(tip)+'" onmouseenter="_homeShowChartTip(this)" onmouseleave="_homeHideChartTip()"><div class="home-bar-fill" style="width:'+pct+'%;background:'+c+'"></div></div><span class="home-bar-n">'+n+'</span></div>';
+      +'<div class="home-bar-track" style="cursor:pointer" data-tip="'+_homeEscAttr(tip)+'" onmouseenter="_homeShowChartTip(this)" onmouseleave="_homeHideChartTipLater()"><div class="home-bar-fill" style="width:'+pct+'%;background:'+c+'"></div></div><span class="home-bar-n">'+n+'</span></div>';
   }).join('');
   return '<div class="home-card"><p class="home-card-h">'+_esc(t('homeTypeTitle'))+'</p>'
     +'<p class="home-hint">'+_esc(t('homeTypeHint'))+'</p>'
@@ -320,6 +320,7 @@ function _homeMonthlySetupData(){
 // 홈 화면은 스크롤되는 컨테이너(#homeWrap) 안에서 막대를 스크롤해 지나쳐도 툴팁은 화면에 그대로
 // 남아 엉뚱한 카드 위에 겹쳐 보였다 — 그래서 #homeWrap 안에 absolute로 붙여 함께 스크롤되게 한다
 function _homeShowChartTip(el){
+  clearTimeout(_homeTipTimer);
   var tip=el.getAttribute('data-tip');
   var wrap=(el.closest&&el.closest('#homeWrap,.pm-body-scroll'))||document.getElementById('homeWrap');
   if(!tip||!wrap) return;
@@ -338,9 +339,26 @@ function _homeShowChartTip(el){
   tt.style.left=Math.max(wrap.scrollLeft+8,Math.min(left,maxLeft))+'px';
 }
 function _homeHideChartTip(){
+  clearTimeout(_homeTipTimer);
   var tt=document.getElementById('home-chart-tt');
   if(tt){ tt.style.display='none'; tt._forEl=null; }
 }
+// 마우스가 범례/막대를 벗어나도 잠깐 기다렸다 닫고, 툴팁 위로 올라오면 유지한다 — 목록이 길 때 스크롤바로 옮겨 하위 항목을 볼 수 있게 (2026-12-04 사용자 요청)
+var _homeTipTimer=null;
+function _homeHideChartTipLater(){
+  clearTimeout(_homeTipTimer);
+  _homeTipTimer=setTimeout(_homeHideChartTip,350);
+}
+document.addEventListener('mouseover',function(e){
+  var tt=document.getElementById('home-chart-tt');
+  if(tt&&e.target.closest&&e.target.closest('#home-chart-tt')) clearTimeout(_homeTipTimer);
+});
+document.addEventListener('mouseout',function(e){
+  var tt=document.getElementById('home-chart-tt');
+  if(!tt||tt.style.display!=='block'||!e.target.closest||!e.target.closest('#home-chart-tt')) return;
+  if(e.relatedTarget&&e.relatedTarget.closest&&e.relatedTarget.closest('#home-chart-tt')) return;
+  _homeHideChartTipLater();
+});
 function _homeToggleChartTip(el){
   var tt=document.getElementById('home-chart-tt');
   if(tt&&tt.style.display==='block'&&tt._forEl===el){ _homeHideChartTip(); return; }
