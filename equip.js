@@ -644,7 +644,8 @@ function _renderEquipUnitHtml(unit,idx,e,msDateItem,scrollItems){
   html+='<td class="eq-td-fix eq-col-unit'+(e?' editable':'')+'"'
     +' style="left:0;border-right:2px solid var(--bd-strong);font-weight:500;'+unitBg+'"'
     +(e?' onclick="openEditEquipUnit(\''+unit.id+'\')"':'')+'>'
-    +uTypeBadge+(unit.unitName||'')+pctBar+_equipScheduleInfoHtml(unit)+'</td>';
+    +uTypeBadge+(unit.unitName||'')+pctBar+_equipScheduleInfoHtml(unit)
+    +(typeof eqrUnitToolsHtml==='function'?eqrUnitToolsHtml(unit):'')+'</td>';
   // 고정 열은 라인·호기 2개뿐(양산시작·메모 열은 제거함)
   scrollItems.forEach(function(item){
     html+=renderEquipCell((unit.cells||{})[item.id],true,unit.id,item.id);

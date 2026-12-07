@@ -1245,3 +1245,10 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .pd-table tbody tr.pd-done:hover td{background:#25503a}
 [data-theme="light"] .pd-table tbody tr.pd-done td,[data-theme="light"] .pd-table tbody tr.pd-done td.pd-no{background:#d9efdc}
 [data-theme="light"] .pd-table tbody tr.pd-done:hover td{background:#c6e5cb}
+
+/* HQ 설비 셋업 — 호기 칸의 보고용 엑셀·일일보고 버튼 (2026-12-07) */
+.eqr-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.eqr-btn{padding:2px 7px;font-size:10px;font-weight:500;border:1px solid var(--bd-main);border-radius:3px;cursor:pointer;background:transparent;color:var(--tx-dim);white-space:nowrap;transition:background .12s}
+.eqr-btn:hover{background:var(--bg-hover);color:var(--tx-primary)}
+.eqr-btn.has{border-color:#2a4a6a;color:#5a9aee}
+[data-theme="light"] .eqr-btn.has{border-color:#7090cc;color:#2050aa}
