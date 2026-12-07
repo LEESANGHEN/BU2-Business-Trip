@@ -9,7 +9,7 @@
   <script>
     (function(){var t=localStorage.getItem('trip_theme');if(t)document.documentElement.setAttribute('data-theme',t);})();
   </script>
-  <link rel="stylesheet" href="style.css?v=20261207a">
+  <link rel="stylesheet" href="style.css?v=20261207b">
   <!-- PWA: Chrome/Edge에서 "앱 설치"로 독립된 창(PC 앱)처럼 쓸 수 있게 한다.
        항상 이 주소를 그대로 불러오는 구조라 git push로 배포한 최신 내용이 그대로 반영된다. -->
   <link rel="manifest" href="manifest.json?v=20261027a">
@@ -84,6 +84,7 @@
           <button class="btn" onclick="collapseAllEquip()">접기 전체</button>
           <button class="btn" onclick="expandAllEquip()">펼치기 전체</button>
           <button class="btn" id="btnEquipDone" onclick="toggleEquipDone()" title="출하까지 체크된(HQ 셋업 완료) 호기는 기본적으로 숨겨집니다">완료 보기</button>
+          <button class="btn" id="btnEqrDown" onclick="eqrOpenPicker()" title="외주 협력 업체에 전달할 보고용 엑셀을 내려받습니다. 한 명이 여러 호기를 맡을 때는 호기를 여러 개 골라 한 파일로 받을 수 있습니다">⬇ 보고용 엑셀 (호기 선택)</button>
           <button class="btn" id="btnEqrUpload" onclick="eqrPickUpload()" title="외주 협력 업체가 작성한 보고용 엑셀(호기 칸의 ⬇ 보고용 엑셀로 받은 파일)을 올려 진행 현황·일일업무보고를 반영합니다">⬆ 보고 엑셀 업로드</button>
           <button class="btn" id="btnEquipEdit" onclick="toggleEquipEdit()">수정 모드</button>
           <button class="btn" id="btnAddEquipSite" onclick="openAddEquipSite()" style="display:none">+ 사이트</button>
@@ -218,7 +219,7 @@
   <script src="setup.js?v=20261026b"></script>
   <script src="person.js?v=20261020a"></script>
   <script src="equip.js?v=20261207a"></script>
-  <script src="equip-report.js?v=20261207a"></script>
+  <script src="equip-report.js?v=20261207b"></script>
   <script src="export.js?v=20261111b"></script>
   <script src="home.js?v=20261204a"></script>
   <script src="bu1.js?v=20261117a"></script>
