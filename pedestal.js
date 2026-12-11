@@ -58,7 +58,7 @@ var PD_MS_LABEL={customer:'고객사',site:'사이트',inMonth:'입고월',shipM
 var PD_MS_MONTH={inMonth:1,shipMonth:1};
 var _pdMS={customer:[],site:[],inMonth:[],shipMonth:[]};
 var _pdRg={};            // 입고월/출하월 기간 {key:{from,to}} ('YYYY-MM')
-var _pdSortKey='', _pdSortAsc=true; // 빈 값 = 입력 순서
+var _pdSortKey='', _pdSortAsc=true; // 빈 값 = 기본 보기(고객사별 묶음, 묶음 안은 입력 순서)
 var _pdHideDone=true;    // 진행중만 보기(출하일이 기록된 완료 행 숨김) — 프로젝트 관리처럼 기본 On
 function _pdIsDone(row){ return !!_pdCellStr(row,'realShipDate'); }
 function _pdCellStr(row,key){ var c=row.cells&&row.cells[key]; return typeof c==='string'?c.trim():''; }
@@ -289,10 +289,10 @@ function _pdResolveRow(tr){
   var idx=parseInt(tr.getAttribute('data-idx'),10)||0;
   var rows=_pdSortedRows();
   while(rows.length<=idx){ _pdNewRow(); rows=_pdSortedRows(); }
-  var i=-1;
-  document.querySelectorAll('#pdTbody tr').forEach(function(t){
-    if(t.classList.contains('pd-row')) i++;
-    if(rows[i]) t.setAttribute('data-rid',rows[i].id);
+  // 고객사별로 묶어 보여 주므로 화면 순서와 데이터 순서가 다르다 — 화면 전용 빈 행(v숫자)만 그 번호의 실제 행에 연결한다
+  document.querySelectorAll('#pdTbody tr.pd-row').forEach(function(t){
+    var m=/^v(\d+)$/.exec(t.getAttribute('data-rid')||'');
+    if(m&&rows[+m[1]]) t.setAttribute('data-rid',rows[+m[1]].id);
   });
   return rows[idx];
 }
@@ -335,12 +335,12 @@ function _pdPartCellsHtml(part){
     return '<td><input class="pd-in" type="text" value="'+_esc(part[pc.key]||'')+'"'+(pc.ac?' oninput="pdAc(this,\x27part\x27,\x27'+pc.key+'\x27)" onfocus="pdAcHide()" onkeydown="pdAcKey(event)" onblur="pdAcHide()"':'')+' onchange="pdSetPart(this,\''+pc.key+'\')" autocomplete="off"></td>';
   }).join('');
 }
-function _pdRowHtml(row,idx,isReal,no){
+function _pdRowHtml(row,idx,isReal,no,extraCls){
   var parts=_pdParts(row), n=1; // 부품은 한 줄만 표시
   var rid=isReal?_esc(row.id):'v'+idx;
   if(no==null) no=idx+1; // 표시 번호(No)는 필터·정렬과 무관하게 화면에 보이는 순서대로 1부터, idx는 데이터상 위치
   var attrs=' data-rid="'+rid+'" data-idx="'+idx+'" data-no="'+no+'"';
-  var h='<tr class="pd-row'+(isReal&&_pdIsDone(row)?' pd-done':'')+'"'+attrs+' data-pi="0">';
+  var h='<tr class="pd-row'+(isReal&&_pdIsDone(row)?' pd-done':'')+(extraCls?' '+extraCls:'')+'"'+attrs+' data-pi="0">';
   h+='<td class="pd-no" rowspan="'+n+'">'+no+'</td>';
   _pdCols.forEach(function(col){ h+=_pdMainCellHtml(row,col).replace('__RS__',n); });
   h+=_pdPartCellsHtml(parts[0]);
@@ -433,7 +433,7 @@ function _pdTableHtml(){
   h+='<tr class="pd-h2">';
   _pdCols.forEach(function(c){
     var sortable=(c.type==='text'||c.type==='date'), on=(_pdSortKey===c.key);
-    h+='<th'+(sortable?' class="pd-sortable'+(on?' on':'')+'" onclick="pdSetSort(event,\''+c.key+'\')" title="클릭: 정렬 (오름차순 → 내림차순 → 입력 순서)"':'')+'>'
+    h+='<th'+(sortable?' class="pd-sortable'+(on?' on':'')+'" onclick="pdSetSort(event,\''+c.key+'\')" title="클릭: 정렬 (오름차순 → 내림차순 → 고객사별 묶음)"':'')+'>'
       +(c.lh||_esc(c.label))+(on?(_pdSortAsc?' ▲':' ▼'):'')
       +'<div class="pd-rz" data-ck="'+c.key+'" title="끌어서 너비 조절 · 더블클릭: 기본 너비"></div></th>';
   });
@@ -462,9 +462,24 @@ function renderPedestalBody(){
       return c?c*dir:a.i-b.i;
     });
   }
+  // 머리글 정렬을 따로 고르지 않았으면 기본은 고객사별 묶음: 고객사 가나다순, 같은 고객사 안에서는 입력 순서(seq)
+  // → 새로 추가한 행은 자기 고객사 묶음의 맨 아래에 들어가고, 고객사가 비어 있는 행은 묶음들 맨 뒤에 모인다
+  if(!_pdSortKey){
+    items.sort(function(a,b){
+      var x=_pdCellStr(a.row,'customer'), y=_pdCellStr(b.row,'customer');
+      if(!x&&!y) return a.i-b.i;
+      if(!x) return 1; if(!y) return -1;
+      return x.localeCompare(y,'ko',{numeric:true})||(a.i-b.i);
+    });
+  }
   // 완료(출하일 기록) 행은 정렬과 상관없이 맨 아래로 — 진행중만 보기를 껐을 때 보인다
   items=items.filter(function(it){return !it.done;}).concat(items.filter(function(it){return it.done;}));
-  items.forEach(function(it,n){ html+=_pdRowHtml(it.row,it.i,true,n+1); });
+  var prevCust=null;
+  items.forEach(function(it,n){
+    var cu=_pdCellStr(it.row,'customer')+(it.done?'\u0001done':'');
+    html+=_pdRowHtml(it.row,it.i,true,n+1,(!_pdSortKey&&n>0&&cu!==prevCust)?'pd-grp-first':'');
+    prevCust=cu;
+  });
   if(!filt) for(var i=real.length;i<PD_MIN_ROWS;i++) html+=_pdRowHtml({cells:{}},i,false,items.length+(i-real.length)+1);
   if(!html) html='<tr><td colspan="'+(_pdCols.length+PD_PART_COLS.length+2)+'" style="padding:30px;text-align:center;color:var(--tx-muted)">조건에 맞는 행이 없습니다.</td></tr>';
   var cnt=document.getElementById('pdCount');
@@ -485,7 +500,7 @@ function renderPedestalTab(){
     +'<div class="pm-ctrl-sep"></div>'+_pdMsHtml('shipMonth')
     +'<div class="pm-ctrl-sep"></div><div class="pm-ctrl-group"><button class="pm-filter-btn'+(_pdHideDone?' on':'')+'" onclick="pdToggleDone()" title="출하일이 기록된 완료 행을 숨김(끄면 완료 행이 맨 아래에 녹색으로 표시)">진행중만 보기</button></div>'
     +'<span id="pdCount" style="font-size:11px;color:var(--tx-muted);margin-left:6px"></span>'
-    +'<button class="btn sm" onclick="pdResetView()" title="분류·정렬·검색을 모두 풀고 입력 순서로 되돌림">↺ 분류 초기화</button>'
+    +'<button class="btn sm" onclick="pdResetView()" title="분류·정렬·검색을 모두 풀고 고객사별 묶음(기본 보기)으로 되돌림">↺ 분류 초기화</button>'
     +'<div style="flex:1"></div>'
     +'<span style="font-size:11px;color:var(--tx-muted)">셀을 클릭해 직접 입력 · 머리글 클릭: 정렬</span>'
     +'<button class="btn sm" onclick="pdAutoFitAll()" title="모든 열의 너비를 입력된 글자 수에 맞춰 다시 정렬">↔ 열 너비 자동 맞춤</button>'
@@ -605,6 +620,24 @@ function pdSetText(inp,key){
   row.cells[key]=val;
   _touch(row); saveData();
   if(key==='realShipDate') tr.classList.toggle('pd-done',_pdIsDone(row)); // 바로 녹색으로 바뀐다(진행중만 보기에서는 다음에 화면을 다시 그릴 때 숨겨진다)
+  if(key==='customer') _pdRegroupSoon(); // 고객사를 입력·수정하면 그 고객사 묶음으로 옮겨 보여준다
+}
+// 고객사 입력 직후 표를 다시 그려 해당 고객사 묶음으로 옮긴다. 다음 칸으로 넘어가던 중이어도 커서가 같은 칸에 남도록 위치를 기억했다 복원한다
+function _pdRegroupSoon(){
+  if(_pdSortKey) return; // 직접 고른 정렬이 있으면 그대로 둔다
+  setTimeout(function(){
+    var a=document.activeElement, tr=a&&a.closest&&a.closest('tr.pd-row'), td=a&&a.closest&&a.closest('td');
+    var rid=tr&&tr.getAttribute('data-rid'), k=td&&td.getAttribute('data-k');
+    var pcol=(td&&!k)?Array.prototype.indexOf.call(tr.children,td):-1;
+    var isInput=a&&a.tagName==='INPUT';
+    var sc=document.querySelector('#pdWrap .pm-body-scroll'), top=sc?sc.scrollTop:0;
+    renderPedestalBody();
+    if(sc) sc.scrollTop=top;
+    if(!isInput||!rid) return;
+    var nt=document.querySelector('#pdTbody tr.pd-row[data-rid="'+rid+'"]'); if(!nt) return;
+    var nin=k?nt.querySelector('td[data-k="'+k+'"] input'):(pcol>=0&&nt.children[pcol]?nt.children[pcol].querySelector('input'):null);
+    if(nin) nin.focus();
+  },0);
 }
 // 발주 번호·Pedestal 정보 칸: 입력한 글자만 cells[key][fld](no 또는 text)에 저장한다(기존 메모·파일·날짜는 건드리지 않는다)
 function pdSetObj(inp,key,fld){
