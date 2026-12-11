@@ -759,6 +759,10 @@ function _mpFormHtml(mp){
     return '<div class="fg"><label class="fl">'+label+'</label><input type="text" id="'+id+'" value="'+val+'" autocomplete="off"'+(extra||'')+'></div>';
   }
   function sec(t){return '<div class="mp-sec">'+t+'</div>';}
+  function mpLinkFld(id,label,val){
+    return '<div class="fg"><label class="fl">'+label+'</label><div class="mp-linkrow"><input type="text" id="'+id+'" value="'+val+'" autocomplete="off" placeholder="링크 또는 경로 붙여넣기">'
+      +'<button type="button" class="btn sm" onclick="mpOpenLink(\''+id+'\')">열기</button></div></div>';
+  }
   // 이관일/출하일은 입력칸 하나 — 현재 적용되는 값(변경값이 있으면 그 값)을 보여준다
   var effT=ie?_mpEffectiveTransferDate(mp):'', effS=ie?_mpEffectiveShipDate(mp):'';
   var html='<div class="mtit">'+(ie?'프로젝트 수정':'프로젝트 등록')+'</div>';
@@ -782,6 +786,12 @@ function _mpFormHtml(mp){
   html+='<div class="mp-grid mp-g3">'
     +txt('mp_setupLocation','셋업 장소',v('setupLocation'))+txt('mp_setupManager','HQ 셋업 담당',v('setupManager'))+txt('mp_tripManager','Field 셋업 담당',v('tripManager'))
     +'</div>';
+  // 설비별 자료 위치 — 전장 시트(파일)와 설비 Config 폴더. 공유 링크(http…) 또는 네트워크 경로(\\서버\폴더) 모두 입력 가능
+  html+=sec('설비 자료');
+  html+='<div class="mp-grid mp-g2">'
+    +mpLinkFld('mp_elecSheet','전장 시트',v('elecSheet'))+mpLinkFld('mp_configFolder','설비 Config 폴더',v('configFolder'))
+    +'</div>';
+  html+='<div class="mp-hint">공유 링크(https://…) 또는 네트워크 경로(\\\\서버\\폴더\\파일)를 붙여넣으세요. 링크는 "열기"로 새 창에서 열리고, 경로는 "열기"를 누르면 복사되어 탐색기 주소창에 붙여넣어 열 수 있습니다.</div>';
   html+='<div class="fg" style="margin-top:14px"><label class="fl">상태</label><input type="text" id="mp_status" value="'+v('status')+'" list="mp_status_list" autocomplete="off"></div>';
   html+='<datalist id="mp_status_list"><option value="진행중"><option value="완료"><option value="PO 대기"><option value="PO 발행"><option value="LOI 접수"></datalist>';
   html+='<div class="mfoot">';
@@ -794,6 +804,15 @@ function _mpFormHtml(mp){
   return html;
 }
 
+// 전장 시트·Config 폴더 칸의 "열기" — 웹 링크는 새 창, 네트워크/로컬 경로는 브라우저가 직접 열 수 없어 클립보드에 복사한다
+function mpOpenLink(id){
+  var el=document.getElementById(id); var s=el?el.value.trim():'';
+  if(!s){ alert('링크나 경로를 먼저 입력해주세요.'); return; }
+  if(/^https?:\/\//i.test(s)){ window.open(s,'_blank','noopener'); return; }
+  var done=function(){ alert('경로를 복사했습니다. 탐색기 주소창에 붙여넣어 여세요.\n'+s); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done,function(){ prompt('아래 경로를 복사(Ctrl+C)하세요.',s); });
+  else prompt('아래 경로를 복사(Ctrl+C)하세요.',s);
+}
 function _mpReadForm(){
   function v(id){var el=document.getElementById(id);return el?el.value.trim():'';}
   // 이관일·출하일은 입력칸이 하나다(현재 적용되는 값). 저장할 때 _mpAssignDates가 최초값/변경값 중 맞는 쪽에 넣는다
@@ -802,6 +821,7 @@ function _mpReadForm(){
     prodUnit:v('mp_prodUnit'), customerUnit:v('mp_customerUnit'), serial:v('mp_serial'),
     setupManager:v('mp_setupManager'), setupLocation:v('mp_setupLocation'),
     tripManager:v('mp_tripManager'), setupDone:v('mp_setupDone'),
+    elecSheet:v('mp_elecSheet'), configFolder:v('mp_configFolder'),
     transferDate:v('mp_transferDate'), shipDate:v('mp_shipDate'),
     status:v('mp_status')
   };

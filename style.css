@@ -1191,6 +1191,9 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .mp-g3{grid-template-columns:1fr 1fr 1fr}
 .mp-grid .fg{margin-bottom:0;min-width:0}
 .mp-grid input[type=text],.mp-grid input[type=date],.mp-grid select{width:100%;box-sizing:border-box}
+.mp-linkrow{display:flex;gap:6px;align-items:center}
+.mp-linkrow input[type=text]{flex:1;min-width:0}
+.mp-linkrow .btn{flex:0 0 auto;white-space:nowrap}
 .mp-hint{font-size:10px;color:var(--tx-muted);margin:6px 0 2px;line-height:1.5}
 .mp-adv{margin:10px 0 2px;border:1px solid var(--bd-subtle);border-radius:6px;padding:6px 10px}
 .mp-adv summary{cursor:pointer;font-size:11px;font-weight:600;color:var(--tx-second)}
