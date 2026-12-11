@@ -452,10 +452,10 @@ function _mpFamily(mp){
 }
 // 제품군 세부 구분: NTV(SMTV)는 V0~V3, LTV는 LTV100/200/200P/300. 칩을 눌러 제품군을 고르면 그 아래에 체크박스가 나타나
 // 여러 개를 함께 고를 수 있고, 아무것도 체크하지 않으면 그 제품군 전체가 보인다
-var _MP_SUBFAM={'NTV(SMTV)':['V0','V1','V2','V3','기타'],'LTV':['LTV100','LTV200','LTV200P','LTV300','기타']};
+var _MP_SUBFAM={'NTV(SMTV)':['V0','V1','V2','V3','T1','기타'],'LTV':['LTV100','LTV200','LTV200P','LTV300','기타']};
 function _mpSubFamily(mp,fam){
   var n=String(mp.projectName||''), m;
-  if(fam==='NTV(SMTV)'){ m=n.match(/\bV([0-3])\b/i); return m?'V'+m[1]:'기타'; }
+  if(fam==='NTV(SMTV)'){ m=n.match(/\b([VT])([0-9])\b/i); return m?m[1].toUpperCase()+m[2]:'기타'; }
   if(fam==='LTV'){ m=n.match(/LTV\s*(\d{3})\s*(P?)/i); return m?('LTV'+m[1]+(m[2]?'P':'')):'기타'; }
   return '';
 }
