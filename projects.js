@@ -759,10 +759,6 @@ function _mpFormHtml(mp){
     return '<div class="fg"><label class="fl">'+label+'</label><input type="text" id="'+id+'" value="'+val+'" autocomplete="off"'+(extra||'')+'></div>';
   }
   function sec(t){return '<div class="mp-sec">'+t+'</div>';}
-  function mpLinkFld(id,label,val){
-    return '<div class="fg"><label class="fl">'+label+'</label><div class="mp-linkrow"><input type="text" id="'+id+'" value="'+val+'" autocomplete="off" placeholder="링크 또는 경로 붙여넣기">'
-      +'<button type="button" class="btn sm" onclick="mpOpenLink(\''+id+'\')">열기</button></div></div>';
-  }
   // 이관일/출하일은 입력칸 하나 — 현재 적용되는 값(변경값이 있으면 그 값)을 보여준다
   var effT=ie?_mpEffectiveTransferDate(mp):'', effS=ie?_mpEffectiveShipDate(mp):'';
   var html='<div class="mtit">'+(ie?'프로젝트 수정':'프로젝트 등록')+'</div>';
@@ -786,12 +782,14 @@ function _mpFormHtml(mp){
   html+='<div class="mp-grid mp-g3">'
     +txt('mp_setupLocation','셋업 장소',v('setupLocation'))+txt('mp_setupManager','HQ 셋업 담당',v('setupManager'))+txt('mp_tripManager','Field 셋업 담당',v('tripManager'))
     +'</div>';
-  // 설비별 자료 위치 — 전장 시트(파일)와 설비 Config 폴더. 공유 링크(http…) 또는 네트워크 경로(\\서버\폴더) 모두 입력 가능
+  // 설비별 자료 — 전장 시트·설비 Config 파일을 올려 두고(여러 개 가능) 내려받거나 미리보기. 용량이 큰 것은 링크/경로로 등록
   html+=sec('설비 자료');
-  html+='<div class="mp-grid mp-g2">'
-    +mpLinkFld('mp_elecSheet','전장 시트',v('elecSheet'))+mpLinkFld('mp_configFolder','설비 Config 폴더',v('configFolder'))
-    +'</div>';
-  html+='<div class="mp-hint">공유 링크(https://…) 또는 네트워크 경로(\\\\서버\\폴더\\파일)를 붙여넣으세요. 링크는 "열기"로 새 창에서 열리고, 경로는 "열기"를 누르면 복사되어 탐색기 주소창에 붙여넣어 열 수 있습니다.</div>';
+  if(ie){
+    html+='<div class="mp-grid mp-g2">'+_mpFileBoxHtml(mp,'elecFiles')+_mpFileBoxHtml(mp,'configFiles')+'</div>';
+    html+='<div class="mp-hint">파일은 올리는 즉시 저장됩니다(파일당 '+MP_MAX_FILE_MB+'MB까지). 용량이 크거나 폴더째 관리하는 자료는 "링크/경로 추가"로 공유 링크(https://…)나 네트워크 경로(\\\\서버\\폴더)를 등록하세요.</div>';
+  } else {
+    html+='<div class="mp-hint">전장 시트·설비 Config 파일은 프로젝트를 등록한 뒤, 다시 열어 수정 창에서 올릴 수 있습니다.</div>';
+  }
   html+='<div class="fg" style="margin-top:14px"><label class="fl">상태</label><input type="text" id="mp_status" value="'+v('status')+'" list="mp_status_list" autocomplete="off"></div>';
   html+='<datalist id="mp_status_list"><option value="진행중"><option value="완료"><option value="PO 대기"><option value="PO 발행"><option value="LOI 접수"></datalist>';
   html+='<div class="mfoot">';
@@ -804,14 +802,100 @@ function _mpFormHtml(mp){
   return html;
 }
 
-// 전장 시트·Config 폴더 칸의 "열기" — 웹 링크는 새 창, 네트워크/로컬 경로는 브라우저가 직접 열 수 없어 클립보드에 복사한다
-function mpOpenLink(id){
-  var el=document.getElementById(id); var s=el?el.value.trim():'';
-  if(!s){ alert('링크나 경로를 먼저 입력해주세요.'); return; }
-  if(/^https?:\/\//i.test(s)){ window.open(s,'_blank','noopener'); return; }
-  var done=function(){ alert('경로를 복사했습니다. 탐색기 주소창에 붙여넣어 여세요.\n'+s); };
-  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done,function(){ prompt('아래 경로를 복사(Ctrl+C)하세요.',s); });
+/* ── 설비 자료(전장 시트·설비 Config) 파일 업로드 ──
+   셋업 진행 기록의 첨부와 같은 방식: Apps Script uploadFile → Drive 첨부 폴더, 프로젝트(mp.elecFiles / mp.configFiles)에 파일 정보만 저장.
+   올리는 즉시 저장한다(저장 버튼과 무관). 링크/경로 항목은 Drive를 쓰지 않는다 */
+var MP_MAX_FILE_MB=15;
+var MP_FILE_KINDS={elecFiles:'전장 시트',configFiles:'설비 Config'};
+function _mpFileById(id){ return S.masterProjects.find(function(m){return m.id===id;}); }
+function _mpFileBoxHtml(mp,key){
+  var idA=String(mp.id).replace(/'/g,"\\'");
+  return '<div class="fg"><label class="fl">'+MP_FILE_KINDS[key]+'</label>'
+    +'<div class="mp-filelist" id="mp_files_'+key+'">'+_mpFileListHtml(mp,key)+'</div>'
+    +'<div class="mp-filebtns">'
+    +'<button type="button" class="btn sm" onclick="document.getElementById(\'mp_fin_'+key+'\').click()">+ 파일 올리기</button>'
+    +'<button type="button" class="btn sm" onclick="mpAddFileLink(\''+idA+'\',\''+key+'\')">+ 링크/경로 추가</button>'
+    +'<span class="mp-filestat" id="mp_fst_'+key+'"></span>'
+    +'<input type="file" multiple id="mp_fin_'+key+'" style="display:none" onchange="mpUploadFiles(\''+idA+'\',\''+key+'\',this)">'
+    +'</div></div>';
+}
+function _mpFileListHtml(mp,key){
+  var list=mp[key]||[];
+  if(!list.length) return '<div class="mp-fileempty">등록된 자료가 없습니다.</div>';
+  var idA=String(mp.id).replace(/'/g,"\\'");
+  return list.map(function(f,i){
+    var isLink=!!f.link, isWeb=isLink&&/^https?:\/\//i.test(f.downloadUrl||'');
+    var open=isWeb?'<a href="'+_esc(f.downloadUrl)+'" target="_blank" rel="noopener" class="btn sm" style="text-decoration:none">열기</a>'
+      :isLink?'<button type="button" class="btn sm" onclick="mpCopyFilePath(\''+idA+'\',\''+key+'\','+i+')">경로 복사</button>'
+      :'<button type="button" class="btn sm" onclick="mpPreviewFile(\''+idA+'\',\''+key+'\','+i+')">미리보기</button>'
+       +'<a href="'+_esc(f.downloadUrl||f.viewUrl||'#')+'" target="_blank" rel="noopener" class="btn sm" style="text-decoration:none">다운로드</a>';
+    return '<div class="mp-fileitem"><span class="mp-filename" title="'+_esc(f.name||'')+'">'+(isLink?'🔗 ':'')+_esc(f.name||'')+'</span>'
+      +'<span class="mp-filesize">'+(isLink?'링크':_spFmtFileSize(f.size))+'</span>'+open
+      +'<button type="button" class="btn sm red" onclick="mpDeleteFile(\''+idA+'\',\''+key+'\','+i+')">삭제</button></div>';
+  }).join('');
+}
+function _mpFileRefresh(mpId,key){
+  var mp=_mpFileById(mpId), el=document.getElementById('mp_files_'+key);
+  if(mp&&el) el.innerHTML=_mpFileListHtml(mp,key);
+}
+function mpUploadFiles(mpId,key,inputEl){
+  var files=Array.prototype.slice.call(inputEl.files||[]); inputEl.value='';
+  if(!files.length||!_mpFileById(mpId)) return;
+  var url=getSheetsUrl();
+  if(!url){ alert('Sheets 연동 URL이 설정되어 있지 않아 파일을 업로드할 수 없습니다.'); return; }
+  var say=function(t){ var el=document.getElementById('mp_fst_'+key); if(el) el.textContent=t; };
+  var remaining=files.length;
+  var finish=function(){ remaining--; if(remaining<=0) say(''); };
+  files.forEach(function(file){
+    if(file.size>MP_MAX_FILE_MB*1024*1024){ alert(file.name+' 파일이 '+MP_MAX_FILE_MB+'MB를 초과합니다. "링크/경로 추가"로 등록해주세요.'); finish(); return; }
+    say(file.name+' 업로드 중...');
+    var reader=new FileReader();
+    reader.onload=function(){
+      var b64=String(reader.result).split(',')[1]||'';
+      fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},
+        body:JSON.stringify({action:'uploadFile',fileName:file.name,mimeType:file.type||'application/octet-stream',base64Data:b64})})
+      .then(function(r){return r.json();})
+      .then(function(d){
+        if(d.error){ alert('업로드 실패: '+d.error); }
+        else{
+          var mp=_mpFileById(mpId);
+          if(mp){
+            mp[key]=(mp[key]||[]).concat([{id:d.fileId,name:d.name,size:d.size,downloadUrl:d.downloadUrl,viewUrl:d.viewUrl,uploadedAt:Date.now()}]);
+            _touch(mp); saveData(); _mpFileRefresh(mpId,key);
+          }
+        }
+        finish();
+      })
+      .catch(function(err){ alert('업로드 실패: '+err.message); finish(); });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+function mpAddFileLink(mpId,key){
+  var mp=_mpFileById(mpId); if(!mp) return;
+  var s=(prompt(MP_FILE_KINDS[key]+' 링크 또는 네트워크 경로를 붙여넣으세요.\n예) https://…  또는  \\\\서버\\폴더\\파일','')||'').trim();
+  if(!s) return;
+  var name=(prompt('표시할 이름 (비우면 주소에서 자동 생성)','')||'').trim();
+  if(!name){
+    try{ if(/^https?:\/\//i.test(s)){ var u=new URL(s); name=decodeURIComponent(u.pathname.split('/').filter(Boolean).pop()||u.hostname); } else name=s.replace(/[\\\/]+$/,'').split(/[\\\/]/).pop()||s; }catch(e){ name=s; }
+  }
+  mp[key]=(mp[key]||[]).concat([{id:'link-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:name,link:true,downloadUrl:s,viewUrl:s,uploadedAt:Date.now()}]);
+  _touch(mp); saveData(); _mpFileRefresh(mpId,key);
+}
+function mpPreviewFile(mpId,key,i){ var mp=_mpFileById(mpId); if(mp&&mp[key]&&mp[key][i]) openFilePreview(mp[key][i]); }
+function mpCopyFilePath(mpId,key,i){
+  var mp=_mpFileById(mpId); var f=mp&&mp[key]&&mp[key][i]; if(!f) return;
+  var s=f.downloadUrl||'';
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(function(){ alert('경로를 복사했습니다. 탐색기 주소창에 붙여넣어 여세요.\n'+s); },function(){ prompt('아래 경로를 복사(Ctrl+C)하세요.',s); });
   else prompt('아래 경로를 복사(Ctrl+C)하세요.',s);
+}
+function mpDeleteFile(mpId,key,i){
+  var mp=_mpFileById(mpId); var f=mp&&mp[key]&&mp[key][i]; if(!f) return;
+  if(!confirm('"'+(f.name||'')+'" 을(를) 삭제할까요?')) return;
+  mp[key]=mp[key].filter(function(_,j){return j!==i;});
+  _touch(mp); saveData(); _mpFileRefresh(mpId,key);
+  var url=getSheetsUrl();
+  if(url&&!f.link) fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({action:'deleteFile',fileId:f.id})}).catch(function(){});
 }
 function _mpReadForm(){
   function v(id){var el=document.getElementById(id);return el?el.value.trim():'';}
@@ -820,9 +904,7 @@ function _mpReadForm(){
     category:v('mp_category'), region:_mpReadRegionField(), customer:v('mp_customer'), projectName:v('mp_projectName'),
     prodUnit:v('mp_prodUnit'), customerUnit:v('mp_customerUnit'), serial:v('mp_serial'),
     setupManager:v('mp_setupManager'), setupLocation:v('mp_setupLocation'),
-    tripManager:v('mp_tripManager'), setupDone:v('mp_setupDone'),
-    elecSheet:v('mp_elecSheet'), configFolder:v('mp_configFolder'),
-    transferDate:v('mp_transferDate'), shipDate:v('mp_shipDate'),
+    tripManager:v('mp_tripManager'), setupDone:v('mp_setupDone'),    transferDate:v('mp_transferDate'), shipDate:v('mp_shipDate'),
     status:v('mp_status')
   };
 }
