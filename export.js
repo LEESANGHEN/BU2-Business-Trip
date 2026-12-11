@@ -60,10 +60,14 @@ function _xStyle(cell,opts){
 function _buildProjectsSheet(wb){
   var ws=wb.addWorksheet('프로젝트관리');
   // 프로젝트 관리 탭에서 내려받으면 화면에 보이는 목록(필터·검색·정렬 그대로), 다른 탭에서는 숨기지 않은 전체 프로젝트
+  // 순서는 항상 구분(화면 기본과 같은 내림차순: R/O → 신규) → 고객사 → 프로젝트 → 호기. 프로젝트 관리 탭에서는 필터·검색으로 걸러진 행만 내보낸다
   var rows;
-  if(typeof _activeTab!=='undefined'&&_activeTab==='projects') rows=_mpScreenRows();
-  else rows=_mpActive().slice().sort(function(a,b){
-    var tieFields=['category','region','customer','projectName'];
+  if(typeof _activeTab!=='undefined'&&_activeTab==='projects') rows=_mpScreenRows().slice();
+  else rows=_mpActive().slice();
+  rows.sort(function(a,b){
+    var cv=String(b.category||'').localeCompare(String(a.category||''),'ko');
+    if(cv!==0) return cv;
+    var tieFields=['customer','projectName'];
     for(var i=0;i<tieFields.length;i++){
       var f=tieFields[i];
       var tv=String(a[f]||'').localeCompare(String(b[f]||''),'ko');

@@ -199,6 +199,15 @@ document.addEventListener('click',function(e){ // 드롭다운 바깥을 누르�
 function _pdSortedRows(){
   return S.pedestalRows.slice().sort(function(a,b){return (a.seq||0)-(b.seq||0);});
 }
+// 엑셀 내보내기용: 화면 기본 보기와 같은 고객사별 묶음(고객사 가나다순, 묶음 안은 입력 순서, 고객사가 빈 행은 맨 뒤)
+function _pdGroupedRows(){
+  return _pdSortedRows().map(function(r,i){return {r:r,i:i};}).sort(function(a,b){
+    var x=_pdCellStr(a.r,'customer'), y=_pdCellStr(b.r,'customer');
+    if(!x&&!y) return a.i-b.i;
+    if(!x) return 1; if(!y) return -1;
+    return x.localeCompare(y,'ko',{numeric:true})||(a.i-b.i);
+  }).map(function(o){return o.r;});
+}
 function _pdNewRow(){
   var maxSeq=0; S.pedestalRows.forEach(function(r){ if((r.seq||0)>maxSeq) maxSeq=r.seq||0; });
   var row={id:genId('pd',S.pedestalRows),seq:maxSeq+1,cells:{}};
@@ -1169,7 +1178,7 @@ function _pdDoExport(){
 
   // 데이터
   var cur=3;
-  _pdSortedRows().forEach(function(row,idx){
+  _pdGroupedRows().forEach(function(row,idx){
     var parts=_pdParts(row), n=parts.length, start=cur;
     parts.forEach(function(p,pi){
       var r=ws.getRow(cur+pi);
