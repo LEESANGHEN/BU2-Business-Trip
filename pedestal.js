@@ -393,7 +393,8 @@ function pdAutoFitAll(){
   try{ localStorage.removeItem(PD_COLW_KEY); }catch(e){}
   renderPedestalTab();
   var t=document.getElementById('pdTable'); if(!t||!t.parentElement) return;
-  var avail=t.parentElement.clientWidth-44-34-2; // No 열(44)·삭제 열(34)·여유
+  var pcs=getComputedStyle(t.parentElement);
+  var avail=t.parentElement.clientWidth-(parseFloat(pcs.paddingLeft)||0)-(parseFloat(pcs.paddingRight)||0)-44-34-4; // 영역 안쪽 여백·No 열(44)·삭제 열(34)·여유
   var cols=[].slice.call(t.querySelectorAll('col[data-ck]'));
   if(!cols.length||avail<=0) return;
   var ws=cols.map(function(c){return parseFloat(c.style.width)||100;});
