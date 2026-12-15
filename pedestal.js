@@ -23,7 +23,7 @@ var PD_GROUPS=[
     {key:'custReqDate',label:'고객사 요청 출하일',type:'date',w:130},
     {key:'hqInPlanDate',label:'입고 예정일',type:'date',w:130},
     {key:'hqInDate',label:'본사 입고일',type:'date',w:120},
-    {key:'crossDockPlanDate',label:'출하 예정일',type:'date',w:130}, // 예전 "크로스독 납품 예상일" — 저장 키는 그대로라 입력된 날짜가 이어진다
+    // 출하 예정일(crossDockPlanDate) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 날짜는 행 데이터에 그대로 남아 있음)
     {key:'realShipDate',label:'출하일',type:'date',w:120},
     // 제품 정보 / Tray 정보 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
     {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1},
@@ -63,7 +63,7 @@ function _pdMsVal(row,key){
   if(key==='customer'||key==='site') return _pdCellStr(row,key);
   var d=(key==='inMonth')
     ?(_pdCellStr(row,'hqInDate')||_pdCellStr(row,'hqInPlanDate'))
-    :(_pdCellStr(row,'realShipDate')||_pdCellStr(row,'crossDockPlanDate')||_pdCellStr(row,'custReqDate'));
+    :(_pdCellStr(row,'realShipDate')||_pdCellStr(row,'custReqDate'));
   return d?d.slice(0,7):'';
 }
 function _pdRange(key){ var r=_pdRg[key]; return (r&&(r.from||r.to))?r:null; }
