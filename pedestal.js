@@ -19,6 +19,7 @@ var PD_GROUPS=[
     {key:'customer',label:'고객사',type:'text',w:100,ac:1},
     {key:'site',label:'사이트',type:'text',w:100,ac:1},
     {key:'equip',label:'설비 정보',type:'text',w:130,ac:1},
+    {key:'unitNo',label:'설비 호기',type:'text',w:100}, // 2026-12-15 추가 — ERP 발주의 WBS(설비 시리얼)로 BSM·프로젝트 관리에서 찾은 생산 호기
     {key:'custReqDate',label:'고객사 요청 출하일',type:'date',w:130},
     {key:'hqInPlanDate',label:'입고 예정일',type:'date',w:130},
     {key:'hqInDate',label:'본사 입고일',type:'date',w:120},
@@ -26,9 +27,8 @@ var PD_GROUPS=[
     {key:'realShipDate',label:'출하일',type:'date',w:120},
     // 제품 정보 / Tray 정보 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
     {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1},
-    {key:'productName',label:'Pedestal 정보',type:'obj',fld:'text',w:130}, // 예전 "제품명" 칸 — 저장 키는 그대로. 2026-11-03부터 팝업·파일 없이 칸에 바로 글자만 입력(cells.productName.text; 이미 올려 둔 파일은 행 데이터에 남아 있음)
-    // Conversion Kit Part List / 고객사 견적서 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
-    {key:'custPO',label:'발주 번호',full:'고객사 발주 번호',type:'obj',fld:'no',w:150} // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.custPO.no), 번호만 바로 입력
+    {key:'productName',label:'Pedestal 정보',type:'obj',fld:'text',w:130} // 예전 "제품명" 칸 — 저장 키는 그대로. 2026-11-03부터 팝업·파일 없이 칸에 바로 글자만 입력(cells.productName.text; 이미 올려 둔 파일은 행 데이터에 남아 있음)
+    // Conversion Kit Part List / 고객사 견적서 열은 2026-11-03에, 고객사 발주 번호(custPO) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 값은 행 데이터에 그대로 남아 있음)
   ]},
   {label:'인텍플러스 ↔ PSMP',cols:[
     // 컨셉 도면 / 설계 도면 / 설계 Part List 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
@@ -37,10 +37,7 @@ var PD_GROUPS=[
     {key:'psmpPO',label:'발주 번호',full:'PSMP 발주 번호',type:'obj',fld:'no',w:150} // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.psmpPO.no), 번호만 바로 입력
   ]}
 ];
-var PD_PART_COLS=[
-  {key:'dwgNo',label:'도번',w:110},
-  {key:'itemName',label:'품명',w:120,ac:1}
-]; // '규격' 열은 2026-11-03에 화면에서 제거(부품 데이터의 spec 값은 그대로 남아 있음)
+var PD_PART_COLS=[]; // 구매 그룹 필요 정보(도번·품명) 열은 2026-12-15에 화면에서 제거(규격은 2026-11-03에 제거). 부품 데이터(row.parts)는 그대로 남아 있음
 var PD_PART_GROUP='구매 그룹 필요 정보';
 var _pdCols=[]; PD_GROUPS.forEach(function(g){ g.cols.forEach(function(c){_pdCols.push(c);}); });
 function _pdColByKey(k){ return _pdCols.find(function(c){return c.key===k;}); }
@@ -437,7 +434,7 @@ function _pdTableHtml(){
   h+='<col style="width:34px"></colgroup><thead>';
   h+='<tr class="pd-h1"><th rowspan="2" class="pd-no">No</th>';
   PD_GROUPS.forEach(function(g){ h+='<th colspan="'+g.cols.length+'">'+_esc(g.label)+'</th>'; });
-  h+='<th colspan="'+PD_PART_COLS.length+'">'+_esc(PD_PART_GROUP)+'</th>';
+  if(PD_PART_COLS.length) h+='<th colspan="'+PD_PART_COLS.length+'">'+_esc(PD_PART_GROUP)+'</th>';
   h+='<th rowspan="2" class="pd-delcell"></th></tr>';
   h+='<tr class="pd-h2">';
   _pdCols.forEach(function(c){
@@ -502,7 +499,7 @@ function renderPedestalTab(){
   var sTop=prev?prev.scrollTop:0, sLeft=prev?prev.scrollLeft:0;
   var html='<div class="pm-fixed-header"><div class="pm-ctrl-bar">'
     +'<div class="pm-ctrl-group"><span style="font-size:11px;color:#666">🔍</span>'
-    +'<input class="pm-search" type="text" placeholder="고객사/설비/S/N/도번/품명 검색..." autocomplete="off" oninput="pdSearch(this.value)" value="'+_esc(_pdSearch)+'"></div>'
+    +'<input class="pm-search" type="text" placeholder="고객사/설비/호기/S/N/발주번호 검색..." autocomplete="off" oninput="pdSearch(this.value)" value="'+_esc(_pdSearch)+'"></div>'
     +'<div class="pm-ctrl-sep"></div>'+_pdMsHtml('customer')
     +'<div class="pm-ctrl-sep"></div>'+_pdMsHtml('site')
     +'<div class="pm-ctrl-sep"></div>'+_pdMsHtml('inMonth')
