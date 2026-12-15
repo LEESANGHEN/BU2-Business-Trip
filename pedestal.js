@@ -27,13 +27,13 @@ var PD_GROUPS=[
     // 출하 예정일(crossDockPlanDate) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 날짜는 행 데이터에 그대로 남아 있음)
     {key:'realShipDate',label:'출하일',type:'date',w:120},
     // 제품 정보 / Tray 정보 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
-    {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1},
-    {key:'productName',label:'Pedestal 정보',type:'obj',fld:'text',w:130} // 예전 "제품명" 칸 — 저장 키는 그대로. 2026-11-03부터 팝업·파일 없이 칸에 바로 글자만 입력(cells.productName.text; 이미 올려 둔 파일은 행 데이터에 남아 있음)
+    {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1}
+    // Pedestal 정보(productName) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 값·파일은 행 데이터에 그대로 남아 있음)
     // Conversion Kit Part List / 고객사 견적서 열은 2026-11-03에, 고객사 발주 번호(custPO) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 값은 행 데이터에 그대로 남아 있음)
   ]},
   {label:'인텍플러스 ↔ PSMP',cols:[
     // 컨셉 도면 / 설계 도면 / 설계 Part List 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
-    {key:'psmpSN',label:'PSMP S/N',type:'text',w:120},
+    // PSMP S/N(psmpSN) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 값은 행 데이터에 그대로 남아 있음)
     // PSMP 견적서 열도 2026-11-03에 화면에서 제거했다(데이터는 그대로)
     {key:'psmpPO',label:'발주 번호',full:'PSMP 발주 번호',type:'obj',fld:'no',w:150} // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.psmpPO.no), 번호만 바로 입력
   ]}
