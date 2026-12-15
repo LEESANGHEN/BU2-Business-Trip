@@ -19,6 +19,7 @@ var PD_GROUPS=[
     {key:'customer',label:'고객사',type:'text',w:100,ac:1},
     {key:'site',label:'사이트',type:'text',w:100,ac:1},
     {key:'equip',label:'설비 정보',type:'text',w:130,ac:1},
+    {key:'wbs',label:'WBS 정보',type:'text',w:130}, // 2026-12-15 추가 — ERP 구매발주의 WBS요소(설비 시리얼이면 그 설비 건, 프로젝트 코드 ZSPT…이면 키트 구매 건)
     {key:'unitNo',label:'설비 호기',type:'text',w:100}, // 2026-12-15 추가 — ERP 발주의 WBS(설비 시리얼)로 BSM·프로젝트 관리에서 찾은 생산 호기
     {key:'custReqDate',label:'고객사 요청 출하일',type:'date',w:130},
     {key:'hqInPlanDate',label:'입고 예정일',type:'date',w:130},
