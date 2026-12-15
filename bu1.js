@@ -32,10 +32,10 @@ function _bu1Load(force){
 
 // 날짜는 모두 YY.MM.DD
 function _bu1Fd(iso){ return iso?iso.slice(2).replace(/-/g,'.'):''; }
-// BU2 프로젝트 관리의 상태 분류와 같은 방식: 완료 → 출하일이 지났으면 셋업(Field) → 이관일이 지났으면 셋업(HQ) → 그 외 생산중(HQ)
+// BU2 프로젝트 관리의 상태 분류와 같은 방식: 완료 → 출하일 당일부터 셋업(Field) → 이관일이 지났으면 셋업(HQ) → 그 외 생산중(HQ)
 function _bu1Status(r){
   if(r.done) return '완료';
-  if(r.shI&&pd(r.shI)<TODAY) return '셋업(Field)';
+  if(r.shI&&pd(r.shI)<=TODAY) return '셋업(Field)';
   if(r.trI&&pd(r.trI)<TODAY) return '셋업(HQ)';
   return '생산중(HQ)';
 }

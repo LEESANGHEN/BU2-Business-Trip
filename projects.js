@@ -655,14 +655,14 @@ var _MP_STATUS_BADGE_STYLE={
 };
 // 저장된 상태값 자체는 "진행중"으로 하나지만, 화면에는 날짜를 기준으로 세 가지로 나눠서 보여준다 —
 // 일정만 등록/변경하면 상태 분류가 자동으로 바뀌므로 수동으로 고를 필요가 없다.
-//  · 출하 일정(고객사 요청 출하 일정이 있으면 그 날짜)이 이미 지났으면      → 셋업(Field)
+//  · 출하 일정(고객사 요청 출하 일정이 있으면 그 날짜) 당일부터               → 셋업(Field)
 //  · 그 전이면서 생산 이관일(변경 이관일이 있으면 그 날짜) 당일 이전이면      → 생산중(HQ)
 //  · 그 전이면서 생산 이관일 다음 날부터                                    → 셋업(HQ)
 // 이관일이 아직 없으면 아직 이관 전이므로 생산중(HQ)으로 본다
 function _mpEffectiveStatus(mp){
   if(mp.status==='진행중'){
     var ship=_mpEffectiveShipDate(mp);
-    if(ship&&pd(ship)<TODAY) return '셋업(Field)';
+    if(ship&&pd(ship)<=TODAY) return '셋업(Field)';
     var tr=_mpEffectiveTransferDate(mp);
     return (tr&&pd(tr)<TODAY)?'셋업(HQ)':'생산중(HQ)';
   }
