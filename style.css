@@ -1023,7 +1023,7 @@ input[type=text]:focus,input[type=date]:focus,select:focus{border-color:#1a6bbf}
 .pd-table th,.pd-table td{border-right:1px solid var(--bd-main);border-bottom:1px solid var(--bd-main);padding:0;background:var(--bg-base)}
 .pd-table thead th{position:sticky;z-index:2;background:var(--bg-grp);color:var(--tx-second);font-weight:700;text-align:center;padding:7px 6px;border-top:1px solid var(--bd-main)}
 .pd-table thead tr.pd-h1 th{top:0;height:32px}
-.pd-table thead tr.pd-h2 th{top:33px;background:var(--bg-alt)}
+.pd-table thead tr.pd-h2 th{top:0;background:var(--bg-alt)}
 .pd-table th:first-child,.pd-table td:first-child{border-left:1px solid var(--bd-main)}
 .pd-table .pd-no{width:44px;min-width:44px;text-align:center;color:var(--tx-muted);background:var(--bg-alt)}
 .pd-table .pd-delcell{width:30px;min-width:30px;text-align:center;border-right:none}

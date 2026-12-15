@@ -456,11 +456,8 @@ function _pdTableHtml(){
   _pdCols.forEach(function(c){ h+='<col data-ck="'+c.key+'" style="width:'+_pdColW(c,cw)+'px">'; });
   PD_PART_COLS.forEach(function(c){ h+='<col data-ck="'+c.key+'" style="width:'+_pdColW(c,cw)+'px">'; });
   h+='<col style="width:34px"></colgroup><thead>';
-  h+='<tr class="pd-h1"><th rowspan="2" class="pd-no">No</th>';
-  PD_GROUPS.forEach(function(g){ h+='<th colspan="'+g.cols.length+'">'+_esc(g.label)+'</th>'; });
-  if(PD_PART_COLS.length) h+='<th colspan="'+PD_PART_COLS.length+'">'+_esc(PD_PART_GROUP)+'</th>';
-  h+='<th rowspan="2" class="pd-delcell"></th></tr>';
-  h+='<tr class="pd-h2">';
+  // 그룹 머리글 줄('고객사 ↔ 인텍플러스', '인텍플러스 ↔ PSMP')은 2026-12-15 사용자 요청으로 삭제 — 열 머리글 한 줄만 쓴다
+  h+='<tr class="pd-h2"><th class="pd-no">No</th>';
   _pdCols.forEach(function(c){
     var sortable=(c.type==='text'||c.type==='date'), on=(_pdSortKey===c.key);
     h+='<th'+(sortable?' class="pd-sortable'+(on?' on':'')+'" onclick="pdSetSort(event,\''+c.key+'\')" title="클릭: 정렬 (오름차순 → 내림차순 → 고객사별 묶음)"':'')+'>'
@@ -468,7 +465,7 @@ function _pdTableHtml(){
       +'<div class="pd-rz" data-ck="'+c.key+'" title="끌어서 너비 조절 · 더블클릭: 기본 너비"></div></th>';
   });
   PD_PART_COLS.forEach(function(c){ h+='<th>'+_esc(c.label)+'<div class="pd-rz" data-ck="'+c.key+'" title="끌어서 너비 조절 · 더블클릭: 기본 너비"></div></th>'; });
-  h+='</tr></thead><tbody id="pdTbody"></tbody></table>';
+  h+='<th class="pd-delcell"></th></tr></thead><tbody id="pdTbody"></tbody></table>';
   return h;
 }
 
