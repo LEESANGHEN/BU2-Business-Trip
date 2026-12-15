@@ -388,10 +388,31 @@ function _pdComputeAutoW(){
   });
   return out;
 }
-// 저장해 둔 너비를 모두 지우고 자동 너비로 다시 맞춘다
+// 저장해 둔 너비를 모두 지우고 글자 길이에 맞춘 뒤, 표 전체가 화면(표 영역) 너비에 딱 맞도록 늘리거나 줄인다(2026-12-15)
 function pdAutoFitAll(){
   try{ localStorage.removeItem(PD_COLW_KEY); }catch(e){}
   renderPedestalTab();
+  var t=document.getElementById('pdTable'); if(!t||!t.parentElement) return;
+  var avail=t.parentElement.clientWidth-44-34-2; // No 열(44)·삭제 열(34)·여유
+  var cols=[].slice.call(t.querySelectorAll('col[data-ck]'));
+  if(!cols.length||avail<=0) return;
+  var ws=cols.map(function(c){return parseFloat(c.style.width)||100;});
+  var mins=cols.map(function(c){ var d=_pdColByKey(c.getAttribute('data-ck')); return (d&&d.type==='date')?104:56; });
+  var sum=ws.reduce(function(a,b){return a+b;},0);
+  if(sum<avail){ var f=avail/sum; ws=ws.map(function(w){return w*f;}); }
+  else if(sum>avail){
+    var lock=ws.map(function(){return false;});
+    for(var it=0;it<8;it++){
+      var L=0,T=0; ws.forEach(function(w,i){ if(lock[i]) L+=w; else T+=w; });
+      if(T<=0) break;
+      var f2=Math.max(0,avail-L)/T, again=false;
+      ws=ws.map(function(w,i){ if(lock[i]) return w; var n=w*f2; if(n<mins[i]){ lock[i]=true; again=true; return mins[i]; } return n; });
+      if(!again) break;
+    }
+  }
+  ws=ws.map(function(w){return Math.floor(w);});
+  cols.forEach(function(c,i){ c.style.width=ws[i]+'px'; _pdSaveColW(c.getAttribute('data-ck'),ws[i]); });
+  _pdSetTableW();
 }
 (function(){ // 이 방식으로 바꾼 뒤 처음 열 때 한 번, 예전에 저장된 너비를 지워 자동 너비를 적용한다
   try{ if(!localStorage.getItem('bu2_pd_colw_auto_v1')){ localStorage.removeItem('bu2_pd_colw'); localStorage.setItem('bu2_pd_colw_auto_v1','1'); } }catch(e){}
@@ -510,7 +531,7 @@ function renderPedestalTab(){
     +'<button class="btn sm" onclick="pdResetView()" title="분류·정렬·검색을 모두 풀고 고객사별 묶음(기본 보기)으로 되돌림">↺ 분류 초기화</button>'
     +'<div style="flex:1"></div>'
     +'<span style="font-size:11px;color:var(--tx-muted)">셀을 클릭해 직접 입력 · 머리글 클릭: 정렬</span>'
-    +'<button class="btn sm" onclick="pdAutoFitAll()" title="모든 열의 너비를 입력된 글자 수에 맞춰 다시 정렬">↔ 열 너비 자동 맞춤</button>'
+    +'<button class="btn sm" onclick="pdAutoFitAll()" title="모든 열의 너비를 입력된 글자 수에 맞추고, 표 전체가 화면 너비에 꼭 맞게 조정">↔ 열 너비 자동 맞춤</button>'
     +'<button class="btn sm" onclick="pdExportExcel()">⬇ 엑셀 내보내기</button>'
     +'<button class="btn pri sm" onclick="pdAddRows(10)">+ 행 10개 추가</button>'
     +'</div></div>'
