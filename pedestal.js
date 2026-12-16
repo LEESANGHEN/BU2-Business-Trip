@@ -20,8 +20,7 @@ var PD_GROUPS=[
   {label:'',cols:[
     {key:'customer',label:'고객사',type:'text',w:100,ac:1},
     {key:'site',label:'사이트',type:'text',w:100,ac:1},
-    {key:'equip',label:'설비 정보',type:'text',w:130,ac:1},
-    {key:'unitNo',label:'설비 호기',type:'text',w:100}, // 2026-12-15 추가 — ERP 발주의 WBS(설비 시리얼)로 BSM·프로젝트 관리에서 찾은 생산 호기
+    {key:'equip',label:'설비 정보',type:'text',w:170,ac:1,unit:'unitNo'}, // 2026-12-16: 설비 정보와 설비 호기를 한 열로 합쳐 `iSIS-CTV V1 71호기`처럼 보여 주고 입력한다. 저장은 equip(설비명)·unitNo(호기, ERP 발주의 WBS로 찾은 생산 호기) 두 필드로 나눠 그대로 유지
     {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1},
     {key:'psmpPO',label:'발주 번호',full:'PSMP 발주 번호',type:'obj',fld:'no',w:150}, // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.psmpPO.no), 번호만 바로 입력
     {key:'wbs',label:'WBS 정보',type:'text',w:130}, // 2026-12-15 추가 — ERP 구매발주의 WBS요소(설비 시리얼이면 그 설비 건, 프로젝트 코드 ZSPT…이면 키트 구매 건)
@@ -208,7 +207,11 @@ function _pdNewRow(){
   return row;
 }
 function _pdRowById(id){ return S.pedestalRows.find(function(r){return r.id===id;}); }
+// 설비 정보 칸: `설비명 + 호기` 한 줄 표기(저장은 equip·unitNo 두 필드)
+function _pdEquipJoin(row){ var c=row.cells||{}; var e=(typeof c.equip==='string'?c.equip:''), u=(typeof c.unitNo==='string'?c.unitNo:''); return (e&&u)?(e+' '+u):(e||u); }
+function _pdEquipSplit(v){ var m=String(v||'').trim().match(/^(.*?)[\s,]*(\d+\s*호기(?:\s*,\s*\d+\s*호기)*)\s*$/); return m?{equip:m[1].trim(),unitNo:m[2].replace(/\s+/g,' ').trim()}:{equip:String(v||'').trim(),unitNo:''}; }
 function _pdText(row,col){
+  if(col.unit) return _pdEquipJoin(row);
   var c=row.cells&&row.cells[col.key];
   if(col.type==='obj') return (typeof c==='string')?c:((c&&c[col.fld||'no'])||''); // 예전에 팝업(메모·파일·번호)으로 입력하던 칸: 지금은 한 필드(발주 번호=no, Pedestal 정보=text)만 칸에 바로 보여준다 — 나머지 메모·파일·날짜는 데이터에 남아 있지만 화면에는 쓰지 않는다
   if(typeof c==='string') return c; // 글자 칸이었다가 파일 칸으로 바뀐 열(제품명→Pedestal 정보)의 기존 값도 글 내용으로 보여준다
@@ -634,6 +637,14 @@ window.addEventListener('scroll',function(){ pdAcHide(); },true);
 function pdSetText(inp,key){
   var tr=inp.closest('tr'), val=inp.value.trim();
   var existing=_pdRowById(tr.getAttribute('data-rid'));
+  if(key==='equip'){ // 설비 정보 칸 = 설비명 + 호기: 끝의 'N호기'를 떼어 unitNo로 따로 저장한다
+    if(existing){ if(val===_pdEquipJoin(existing)) return; } else if(!val) return;
+    var sp=_pdEquipSplit(val), rowE=_pdResolveRow(tr);
+    if(!rowE.cells) rowE.cells={};
+    rowE.cells.equip=sp.equip; rowE.cells.unitNo=sp.unitNo;
+    _touch(rowE); saveData();
+    return;
+  }
   if(existing){ var c=existing.cells&&existing.cells[key]; if(val===((typeof c==='string')?c:'')) return; }
   else if(!val) return; // 빈 행에 빈 값 → 아무 것도 안 함
   var row=_pdResolveRow(tr);
