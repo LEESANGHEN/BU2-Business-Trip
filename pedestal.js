@@ -15,28 +15,22 @@ var PD_MIN_ROWS=50;
 var PD_MAX_MB=15;
 var PD_CURRENCIES=['KRW','USD','CNY','JPY','TWD','EUR'];
 var PD_GROUPS=[
-  {label:'고객사 ↔ 인텍플러스',cols:[
+  // 2026-12-16 사용자 지정 순서: 고객사 | 사이트 | 설비 정보 | 설비 호기 | 제품 Size | 발주 번호 | WBS 정보 | 고객사 요청 출하일 | 입고 예정일 | 본사 입고일 | 출하일 | 비고
+  // (그룹 머리글 줄은 12-15에 화면에서 삭제 — 그룹 이름 없이 열만 나열한다. 엑셀 내보내기도 그룹 이름이 비어 있으면 열 이름 한 줄로 나온다)
+  {label:'',cols:[
     {key:'customer',label:'고객사',type:'text',w:100,ac:1},
     {key:'site',label:'사이트',type:'text',w:100,ac:1},
     {key:'equip',label:'설비 정보',type:'text',w:130,ac:1},
-    {key:'wbs',label:'WBS 정보',type:'text',w:130}, // 2026-12-15 추가 — ERP 구매발주의 WBS요소(설비 시리얼이면 그 설비 건, 프로젝트 코드 ZSPT…이면 키트 구매 건)
     {key:'unitNo',label:'설비 호기',type:'text',w:100}, // 2026-12-15 추가 — ERP 발주의 WBS(설비 시리얼)로 BSM·프로젝트 관리에서 찾은 생산 호기
+    {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1},
+    {key:'psmpPO',label:'발주 번호',full:'PSMP 발주 번호',type:'obj',fld:'no',w:150}, // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.psmpPO.no), 번호만 바로 입력
+    {key:'wbs',label:'WBS 정보',type:'text',w:130}, // 2026-12-15 추가 — ERP 구매발주의 WBS요소(설비 시리얼이면 그 설비 건, 프로젝트 코드 ZSPT…이면 키트 구매 건)
     {key:'custReqDate',label:'고객사 요청 출하일',type:'date',w:130},
     {key:'hqInPlanDate',label:'입고 예정일',type:'date',w:130},
     {key:'hqInDate',label:'본사 입고일',type:'date',w:120},
-    // 출하 예정일(crossDockPlanDate) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 날짜는 행 데이터에 그대로 남아 있음)
     {key:'realShipDate',label:'출하일',type:'date',w:120},
-    // 제품 정보 / Tray 정보 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
-    {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1}
-    // Pedestal 정보(productName) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 값·파일은 행 데이터에 그대로 남아 있음)
-    // Conversion Kit Part List / 고객사 견적서 열은 2026-11-03에, 고객사 발주 번호(custPO) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 값은 행 데이터에 그대로 남아 있음)
-  ]},
-  {label:'인텍플러스 ↔ PSMP',cols:[
-    // 컨셉 도면 / 설계 도면 / 설계 Part List 열은 2026-11-03에 화면에서 제거했다(이미 올려 둔 파일은 행 데이터에 그대로 남아 있음)
-    // PSMP S/N(psmpSN) 열은 2026-12-15에 화면에서 제거했다(입력해 둔 값은 행 데이터에 그대로 남아 있음)
-    // PSMP 견적서 열도 2026-11-03에 화면에서 제거했다(데이터는 그대로)
-    {key:'psmpPO',label:'발주 번호',full:'PSMP 발주 번호',type:'obj',fld:'no',w:150} // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.psmpPO.no), 번호만 바로 입력
-    // 비고(remark) 열은 2026-12-15에 추가했다가 같은 날 사용자 요청으로 제거(입력해 둔 값은 행 데이터에 남아 있음)
+    {key:'remark',label:'비고',type:'text',w:200} // 2026-12-16 사용자 요청으로 다시 추가(사용자가 직접 적는 칸 — 12-15에 넣었던 근거 메모는 지우고 기록 JSON에 보관)
+    // 제거한 열(데이터는 행에 그대로 남음): 출하 예정일(crossDockPlanDate)·Pedestal 정보(productName)·PSMP S/N(psmpSN)·고객사 발주 번호(custPO)·제품 정보/Tray 정보·견적서·Part List·컨셉/설계 도면
   ]}
 ];
 var PD_PART_COLS=[]; // 구매 그룹 필요 정보(도번·품명) 열은 2026-12-15에 화면에서 제거(규격은 2026-11-03에 제거). 부품 데이터(row.parts)는 그대로 남아 있음
