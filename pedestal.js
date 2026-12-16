@@ -24,11 +24,12 @@ var PD_GROUPS=[
     {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1},
     {key:'psmpPO',label:'발주 번호',full:'PSMP 발주 번호',type:'obj',fld:'no',w:150}, // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.psmpPO.no), 번호만 바로 입력
     {key:'wbs',label:'WBS 정보',type:'text',w:130}, // 2026-12-15 추가 — ERP 구매발주의 WBS요소(설비 시리얼이면 그 설비 건, 프로젝트 코드 ZSPT…이면 키트 구매 건)
-    {key:'custReqDate',label:'고객사 요청 출하일',type:'date',w:130},
-    {key:'hqInPlanDate',label:'입고 예정일',type:'date',w:130},
-    {key:'hqInDate',label:'본사 입고일',type:'date',w:120},
-    {key:'realShipDate',label:'출하일',type:'date',w:120},
-    {key:'remark',label:'비고',type:'text',w:200} // 2026-12-16 사용자 요청으로 다시 추가(사용자가 직접 적는 칸 — 12-15에 넣었던 근거 메모는 지우고 기록 JSON에 보관)
+    {key:'custReqDate',label:'고객사 요청 출하일',type:'date',w:104,fixed:1},
+    {key:'hqInPlanDate',label:'입고 예정일',type:'date',w:104,fixed:1},
+    {key:'hqInDate',label:'본사 입고일',type:'date',w:104,fixed:1},
+    {key:'realShipDate',label:'출하일',type:'date',w:104,fixed:1},
+    {key:'remark',label:'비고',type:'text',w:360,minW:360,cap:700} // 2026-12-16 사용자 요청으로 다시 추가(사용자가 직접 적는 칸 — 12-15에 넣었던 근거 메모는 지우고 기록 JSON에 보관)
+    // 날짜 4열은 `0000-00-00`+달력 버튼이 딱 들어가는 104px로 고정(fixed:1) — 끌어서 조절·열 너비 자동 맞춤으로 바뀌지 않는다. 비고는 넓게(minW) 잡는다.
     // 제거한 열(데이터는 행에 그대로 남음): 출하 예정일(crossDockPlanDate)·Pedestal 정보(productName)·PSMP S/N(psmpSN)·고객사 발주 번호(custPO)·제품 정보/Tray 정보·견적서·Part List·컨셉/설계 도면
   ]}
 ];
@@ -359,7 +360,7 @@ var PD_COLW_KEY='bu2_pd_colw';
 function _pdColWMap(){ try{ return JSON.parse(localStorage.getItem(PD_COLW_KEY)||'{}')||{}; }catch(e){ return {}; } }
 function _pdSaveColW(k,w){ try{ var m=_pdColWMap(); if(w==null) delete m[k]; else m[k]=w; localStorage.setItem(PD_COLW_KEY,JSON.stringify(m)); }catch(e){} }
 var _pdAutoW=null;
-function _pdColW(c,m){ var v=m[c.key]; if(typeof v==='number'&&v>=40) return v; return (_pdAutoW&&_pdAutoW[c.key])||c.w; }
+function _pdColW(c,m){ if(c.fixed) return c.w; var v=m[c.key]; if(typeof v==='number'&&v>=40) return v; return (_pdAutoW&&_pdAutoW[c.key])||c.w; }
 // 저장된 너비가 없는 열은 머리글·입력된 글자 길이에 맞춰 너비를 정한다(글자를 캔버스로 재서 계산)
 function _pdComputeAutoW(){
   var ff=getComputedStyle(document.body).fontFamily||'sans-serif';
@@ -368,6 +369,7 @@ function _pdComputeAutoW(){
   var body='12px '+ff, head='bold 11px '+ff, rows=_pdSortedRows(), out={}, tmp=document.createElement('div');
   function hdr(c){ var t=(c.lh||c.label||'').replace(/<br\s*\/?>/gi,'|').replace(/<[^>]+>/g,''); var w=0; t.split('|').forEach(function(l){ w=Math.max(w,mw(l,head)); }); return w+26; }
   _pdCols.forEach(function(col){
+    if(col.fixed){ out[col.key]=col.w; return; }
     if(col.type==='date'){ out[col.key]=Math.max(132,Math.ceil(hdr(col))); return; }
     var w=hdr(col);
     rows.forEach(function(row){
@@ -376,8 +378,8 @@ function _pdComputeAutoW(){
       var texts=[td.textContent]; [].forEach.call(td.querySelectorAll('input'),function(i){ texts.push(i.value); });
       texts.forEach(function(t){ t=String(t||'').replace(/\s+/g,' ').trim(); if(t) w=Math.max(w,mw(t,body)+24); });
     });
-    var cap=(col.type==='rich'||col.type==='doc')?300:260;
-    out[col.key]=Math.max(60,Math.min(cap,Math.ceil(w)));
+    var cap=col.cap||((col.type==='rich'||col.type==='doc')?300:260);
+    out[col.key]=Math.max(col.minW||60,Math.min(cap,Math.ceil(w)));
   });
   PD_PART_COLS.forEach(function(c){
     var w=hdr(c);
@@ -396,11 +398,13 @@ function pdAutoFitAll(){
   var cols=[].slice.call(t.querySelectorAll('col[data-ck]'));
   if(!cols.length||avail<=0) return;
   var ws=cols.map(function(c){return parseFloat(c.style.width)||100;});
-  var mins=cols.map(function(c){ var d=_pdColByKey(c.getAttribute('data-ck')); return (d&&d.type==='date')?104:56; });
-  var sum=ws.reduce(function(a,b){return a+b;},0);
-  if(sum<avail){ var f=avail/sum; ws=ws.map(function(w){return w*f;}); }
-  else if(sum>avail){
-    var lock=ws.map(function(){return false;});
+  var fixd=cols.map(function(c){ var d=_pdColByKey(c.getAttribute('data-ck')); return !!(d&&d.fixed); }); // 날짜 4열은 폭 고정 — 맞춤 대상에서 뺀다
+  var mins=cols.map(function(c){ return 56; });
+  var fsum=0, nsum=0; ws.forEach(function(w,i){ if(fixd[i]) fsum+=w; else nsum+=w; });
+  var availN=avail-fsum;
+  if(nsum<availN){ var f=availN/nsum; ws=ws.map(function(w,i){return fixd[i]?w:w*f;}); }
+  else if(nsum>availN){
+    var lock=fixd.slice();
     for(var it=0;it<8;it++){
       var L=0,T=0; ws.forEach(function(w,i){ if(lock[i]) L+=w; else T+=w; });
       if(T<=0) break;
@@ -410,7 +414,7 @@ function pdAutoFitAll(){
     }
   }
   ws=ws.map(function(w){return Math.floor(w);});
-  cols.forEach(function(c,i){ c.style.width=ws[i]+'px'; _pdSaveColW(c.getAttribute('data-ck'),ws[i]); });
+  cols.forEach(function(c,i){ c.style.width=ws[i]+'px'; if(!fixd[i]) _pdSaveColW(c.getAttribute('data-ck'),ws[i]); });
   _pdSetTableW();
 }
 (function(){ // 이 방식으로 바꾼 뒤 처음 열 때 한 번, 예전에 저장된 너비를 지워 자동 너비를 적용한다
@@ -459,7 +463,7 @@ function _pdTableHtml(){
     var sortable=(c.type==='text'||c.type==='date'), on=(_pdSortKey===c.key);
     h+='<th'+(sortable?' class="pd-sortable'+(on?' on':'')+'" onclick="pdSetSort(event,\''+c.key+'\')" title="클릭: 정렬 (오름차순 → 내림차순 → 고객사별 묶음)"':'')+'>'
       +(c.lh||_esc(c.label))+(on?(_pdSortAsc?' ▲':' ▼'):'')
-      +'<div class="pd-rz" data-ck="'+c.key+'" title="끌어서 너비 조절 · 더블클릭: 기본 너비"></div></th>';
+      +(c.fixed?'':'<div class="pd-rz" data-ck="'+c.key+'" title="끌어서 너비 조절 · 더블클릭: 기본 너비"></div>')+'</th>';
   });
   PD_PART_COLS.forEach(function(c){ h+='<th>'+_esc(c.label)+'<div class="pd-rz" data-ck="'+c.key+'" title="끌어서 너비 조절 · 더블클릭: 기본 너비"></div></th>'; });
   h+='<th class="pd-delcell"></th></tr></thead><tbody id="pdTbody"></tbody></table>';
