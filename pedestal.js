@@ -1194,7 +1194,7 @@ function _pdDoExport(){
   // 데이터
   var cur=2;
   _pdGroupedRows().forEach(function(row,idx){
-    var parts=_pdParts(row), n=parts.length, start=cur;
+    var parts=PD_PART_COLS.length?_pdParts(row):[{}], n=parts.length, start=cur; // 부품(구매 그룹) 열이 화면에서 빠졌으므로 행마다 한 줄만 내보낸다
     parts.forEach(function(p,pi){
       var r=ws.getRow(cur+pi);
       ec.forEach(function(c,ci){
@@ -1218,7 +1218,7 @@ function _pdDoExport(){
     cur+=n;
   });
   // 빈 칸이어도 엑셀 양식처럼 50행까지 테두리 유지
-  var total=_pdSortedRows().reduce(function(a,r){return a+_pdParts(r).length;},0);
+  var total=_pdSortedRows().reduce(function(a,r){return a+(PD_PART_COLS.length?_pdParts(r).length:1);},0);
   for(var e=total;e<PD_MIN_ROWS;e++){
     var rr=ws.getRow(cur++);
     ec.forEach(function(c,ci){ var cell=rr.getCell(ci+1); if(ci===0) cell.value=_pdSortedRows().length+(e-total)+1; cell.border=border; cell.alignment={vertical:'middle',horizontal:'center'}; });
