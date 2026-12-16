@@ -1144,8 +1144,7 @@ function _pdDoExport(){
   // 열 정의: main=true는 부품이 여러 줄이어도 한 번만 쓰고 세로 병합, v(row,idx,part)가 값
   var ec=[];
   ec.push({g:'',l:'No',w:6,main:true,v:function(r,i){return i+1;}});
-  ec.push({g:'',l:'프로젝트 시리얼',w:16,main:true,v:function(r){return _pdProjects(r).map(function(m){return m.serial||'';}).filter(Boolean).join(', ');}});
-  var firstGroupIdx=ec.length;
+  // (예전에 있던 '프로젝트 시리얼' 열은 화면에 없어서 2026-12-16에 엑셀에서도 뺐다 — 엑셀 열 = 화면 열과 같은 순서)
   PD_GROUPS.forEach(function(g){
     g.cols.forEach(function(col){
       if(col.type==='doc'){
@@ -1170,17 +1169,10 @@ function _pdDoExport(){
     ec.push({g:PD_PART_GROUP,l:pc.label,w:pc.w/6+4,main:false,v:function(r,i,p){return (p&&p[pc.key])||'';}});
   });
 
-  // 헤더 2줄 (그룹 / 열 이름)
-  var hr1=ws.getRow(1), hr2=ws.getRow(2);
-  ec.forEach(function(c,i){ hr2.getCell(i+1).value=c.l; hr1.getCell(i+1).value=c.g||c.l; });
-  var gi=0;
-  while(gi<ec.length){
-    var gj=gi; while(gj+1<ec.length&&ec[gj+1].g===ec[gi].g&&ec[gi].g) gj++;
-    if(!ec[gi].g){ ws.mergeCells(1,gi+1,2,gi+1); }
-    else if(gj>gi){ ws.mergeCells(1,gi+1,1,gj+1); }
-    gi=gj+1;
-  }
-  [1,2].forEach(function(rn){ ws.getRow(rn).eachCell(function(cell){
+  // 헤더 1줄 (화면의 열 머리글과 같다 — 그룹 머리글 줄은 화면과 함께 삭제)
+  var hr1=ws.getRow(1);
+  ec.forEach(function(c,i){ hr1.getCell(i+1).value=c.l; });
+  [1].forEach(function(rn){ ws.getRow(rn).eachCell(function(cell){
     cell.font={name:'맑은 고딕',size:10,bold:true};
     cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE7E6E6'}};
     cell.alignment={vertical:'middle',horizontal:'center',wrapText:true};
@@ -1189,7 +1181,7 @@ function _pdDoExport(){
   ec.forEach(function(c,i){ ws.getColumn(i+1).width=c.w; });
 
   // 데이터
-  var cur=3;
+  var cur=2;
   _pdGroupedRows().forEach(function(row,idx){
     var parts=_pdParts(row), n=parts.length, start=cur;
     parts.forEach(function(p,pi){
@@ -1220,7 +1212,7 @@ function _pdDoExport(){
     var rr=ws.getRow(cur++);
     ec.forEach(function(c,ci){ var cell=rr.getCell(ci+1); if(ci===0) cell.value=_pdSortedRows().length+(e-total)+1; cell.border=border; cell.alignment={vertical:'middle',horizontal:'center'}; });
   }
-  ws.views=[{state:'frozen',ySplit:2}];
+  ws.views=[{state:'frozen',ySplit:1}];
 
   wb.xlsx.writeBuffer().then(function(buf){
     var blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
