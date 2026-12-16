@@ -15,7 +15,7 @@ var PD_MIN_ROWS=50;
 var PD_MAX_MB=15;
 var PD_CURRENCIES=['KRW','USD','CNY','JPY','TWD','EUR'];
 var PD_GROUPS=[
-  // 2026-12-16 사용자 지정 순서: 고객사 | 사이트 | 설비 정보 | 설비 호기 | 제품 Size | 발주 번호 | WBS 정보 | 고객사 요청 출하일 | 입고 예정일 | 본사 입고일 | 출하일 | 비고
+  // 2026-12-16 사용자 지정 순서: 고객사 | 사이트 | 설비 정보 | 설비 호기 | 제품 Size | 발주 번호 | WBS 정보 | 고객 요청 출하일 | 입고 예정일 | 본사 입고일 | 출하일 | 비고
   // (그룹 머리글 줄은 12-15에 화면에서 삭제 — 그룹 이름 없이 열만 나열한다. 엑셀 내보내기도 그룹 이름이 비어 있으면 열 이름 한 줄로 나온다)
   {label:'',cols:[
     {key:'customer',label:'고객사',type:'text',w:100,ac:1},
@@ -24,7 +24,7 @@ var PD_GROUPS=[
     {key:'productSize',label:'제품 Size',type:'text',w:90,ac:1},
     {key:'psmpPO',label:'발주 번호',full:'PSMP 발주 번호',type:'obj',fld:'no',w:150}, // 예전 "발주서" 칸 — 저장 키는 그대로(번호는 cells.psmpPO.no), 번호만 바로 입력
     {key:'wbs',label:'WBS 정보',type:'text',w:130}, // 2026-12-15 추가 — ERP 구매발주의 WBS요소(설비 시리얼이면 그 설비 건, 프로젝트 코드 ZSPT…이면 키트 구매 건)
-    {key:'custReqDate',label:'고객사 요청 출하일',type:'date',w:104,fixed:1},
+    {key:'custReqDate',label:'고객 요청 출하일',type:'date',w:104,fixed:1},
     {key:'hqInPlanDate',label:'입고 예정일',type:'date',w:104,fixed:1},
     {key:'hqInDate',label:'본사 입고일',type:'date',w:104,fixed:1},
     {key:'realShipDate',label:'출하일',type:'date',w:104,fixed:1},
