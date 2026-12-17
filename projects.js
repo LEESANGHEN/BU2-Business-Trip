@@ -7,7 +7,7 @@
 ══════════════════════════════════════════ */
 
 var _mpSearch='';
-var _mpFamSel='', _mpSubSel=[];  // _mpSubSel: 제품군 세부(NTV V0~V3, LTV100~300) 체크박스 선택(빈 배열=세부 전체)   // 제품군 칩으로 고른 제품군(빈 값=전체)
+var _mpFamSel=[], _mpSubSel=[];  // _mpFamSel: 제품군 칩으로 고른 제품군들(빈 배열=전체, 여러 개 중복 선택 가능). _mpSubSel: 세부 체크박스 선택('제품군|세부' 형식, 그 제품군에서 하나도 안 골랐으면 세부 전체)
 // 지역/고객사/설비명(프로젝트)/상태/이관월/출하월 필터 — 각각 다중 선택 가능(배열, 빈 배열=전체)
 var _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[]};
 var _mpSortKey='category';
@@ -121,7 +121,7 @@ function homeGoToProjectsByStatus(status){
   _mpMS={region:[],customer:[],project:[],location:[],status:status?[status]:[],transferMonth:[],setupMonth:[],shipMonth:[]};
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel='';_mpSubSel=[];
+  _mpFamSel=[];_mpSubSel=[];
   _mpViewHidden=false;
   switchTab('projects');
 }
@@ -131,7 +131,7 @@ function homeGoToProjectsBy(key,val){
   _mpMS[key]=[val];
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel='';_mpSubSel=[];
+  _mpFamSel=[];_mpSubSel=[];
   _mpViewHidden=false;
   switchTab('projects');
 }
@@ -142,7 +142,7 @@ function homeGoToProjectsByMonth(key,ym){
   _mpMS[key]=[ym];
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel='';_mpSubSel=[];
+  _mpFamSel=[];_mpSubSel=[];
   _mpViewHidden=false;
   _mpSortKey=(key==='setupMonth')?'transferDate':'shipDate';
   _mpSortAsc=true;
@@ -155,7 +155,7 @@ function togglePmHideInactive(){
   if(_mpHideInactive){
     _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[]};
     _mpSearch='';
-    _mpFamSel='';_mpSubSel=[];
+    _mpFamSel=[];_mpSubSel=[];
     _mpSortKey='category'; _mpSortAsc=false;
     _mpViewHidden=false;
     renderProjectsTab();
@@ -461,16 +461,17 @@ function _mpSubFamily(mp,fam){
   return '';
 }
 function _mpFamPass(mp){
-  if(!_mpFamSel) return true;
-  if(_mpFamily(mp)!==_mpFamSel) return false;
-  if(_mpSubSel.length&&_MP_SUBFAM[_mpFamSel]) return _mpSubSel.indexOf(_mpSubFamily(mp,_mpFamSel))>=0;
+  if(!_mpFamSel.length) return true;
+  var f=_mpFamily(mp);
+  if(_mpFamSel.indexOf(f)<0) return false;
+  var picked=_mpSubSel.filter(function(x){return x.indexOf(f+'|')===0;});
+  if(picked.length&&_MP_SUBFAM[f]) return picked.indexOf(f+'|'+_mpSubFamily(mp,f))>=0;
   return true;
 }
-// 제품군 칩을 누르면 그 제품군만 보이고(칩에 램프 점등), 다시 누르면 꺼져서 원래 필터·정렬 그대로 전체가 보인다
+// 제품군 칩은 여러 개를 함께 켤 수 있다(눌러서 켜고, 다시 누르면 꺼짐). 아무것도 켜지 않으면 전체가 보인다
 function mpToggleFam(el){
-  var f=el.getAttribute('data-fam');
-  _mpFamSel=(_mpFamSel===f)?'':f;
-  _mpSubSel=[];
+  var f=el.getAttribute('data-fam'), i=_mpFamSel.indexOf(f);
+  if(i<0) _mpFamSel.push(f); else { _mpFamSel.splice(i,1); _mpSubSel=_mpSubSel.filter(function(x){return x.indexOf(f+'|')!==0;}); }
   renderProjectsBody();
 }
 function mpToggleSub(el){
@@ -478,7 +479,7 @@ function mpToggleSub(el){
   if(i<0) _mpSubSel.push(v); else _mpSubSel.splice(i,1);
   renderProjectsBody();
 }
-function mpClearSub(){ _mpSubSel=[]; renderProjectsBody(); }
+function mpClearSub(fm){ _mpSubSel=_mpSubSel.filter(function(x){return x.indexOf(fm+'|')!==0;}); renderProjectsBody(); }
 function _mpUpdateSummary(baseRows,shown){
   var el=document.getElementById('mpSummary'); if(!el) return;
   var fam={}; baseRows.forEach(function(mp){ var f=_mpFamily(mp); fam[f]=(fam[f]||0)+1; });
@@ -486,30 +487,35 @@ function _mpUpdateSummary(baseRows,shown){
   var all=_mpViewList().length;
   var h='<span class="mp-sum-total">총 <b>'+shown+'</b>대'+(shown!==all?' <span class="mp-sum-of">(전체 '+all+'대 중)</span>':'')+'</span>';
   if(keys.length) h+='<span class="mp-sum-sep">제품군별</span>'+keys.map(function(k){
-    return '<span class="mp-sum-chip'+(_mpFamSel===k?' on':'')+'" data-fam="'+_esc(k)+'" onclick="mpToggleFam(this)" title="'+(_mpFamSel===k?'다시 누르면 전체 보기':'이 제품군만 보기')+'"><i class="mp-lamp"></i>'+_esc(k)+' <b>'+fam[k]+'</b></span>';
+    var on=_mpFamSel.indexOf(k)>=0;
+    return '<span class="mp-sum-chip'+(on?' on':'')+'" data-fam="'+_esc(k)+'" onclick="mpToggleFam(this)" title="'+(on?'다시 누르면 선택 해제':'눌러서 선택(여러 개 선택 가능)')+'"><i class="mp-lamp"></i>'+_esc(k)+' <b>'+fam[k]+'</b></span>';
   }).join('');
   // 세부 구분이 있는 제품군(SMTV·LTV)을 골랐으면 아래 줄에 체크박스로 V0~V3 / LTV100~300을 보여준다
-  var subs=_MP_SUBFAM[_mpFamSel];
-  if(subs){
-    var sc={}; baseRows.forEach(function(mp){ if(_mpFamily(mp)===_mpFamSel){ var s=_mpSubFamily(mp,_mpFamSel); sc[s]=(sc[s]||0)+1; } });
-    h+='<div class="mp-sub-row"><span class="mp-sum-sep">'+_esc(_mpFamSel)+' 세부</span>'+subs.filter(function(s){return s!=='기타'||sc[s]||_mpSubSel.indexOf(s)>=0;}).map(function(s){
-      return '<label class="mp-sub-opt'+(_mpSubSel.indexOf(s)>=0?' on':'')+'"><input type="checkbox" data-sub="'+_esc(s)+'" onchange="mpToggleSub(this)"'+(_mpSubSel.indexOf(s)>=0?' checked':'')+'>'+(s==='기타'?'구분 없음':_esc(s))+' <b>'+(sc[s]||0)+'</b></label>';
-    }).join('')+(_mpSubSel.length?'<span class="mp-sub-clear" onclick="mpClearSub()">선택 해제</span>':'')+'</div>';
-  }
+  _mpFamSel.forEach(function(fm){
+    var subs=_MP_SUBFAM[fm]; if(!subs) return;
+    var sc={}; baseRows.forEach(function(mp){ if(_mpFamily(mp)===fm){ var s2=_mpSubFamily(mp,fm); sc[s2]=(sc[s2]||0)+1; } });
+    var picked=_mpSubSel.filter(function(x){return x.indexOf(fm+'|')===0;});
+    h+='<div class="mp-sub-row"><span class="mp-sum-sep">'+_esc(fm)+' 세부</span>'+subs.filter(function(s2){return s2!=='기타'||sc[s2]||_mpSubSel.indexOf(fm+'|'+s2)>=0;}).map(function(s2){
+      var key=fm+'|'+s2, on=_mpSubSel.indexOf(key)>=0;
+      return '<label class="mp-sub-opt'+(on?' on':'')+'"><input type="checkbox" data-sub="'+_esc(key)+'" onchange="mpToggleSub(this)"'+(on?' checked':'')+'>'+(s2==='기타'?'구분 없음':_esc(s2))+' <b>'+(sc[s2]||0)+'</b></label>';
+    }).join('')+(picked.length?'<span class="mp-sub-clear" onclick="mpClearSub(\''+_esc(fm)+'\')">선택 해제</span>':'')+'</div>';
+  });
   el.innerHTML=h;
 }
 // 화면에 보이는 목록(필터·검색·제품군 칩·정렬 모두 적용) — 엑셀 내보내기도 이 함수를 써서 화면과 같은 행·순서로 내보낸다
 function _mpScreenRows(){
   var baseRows=_mpFilteredProjects(true);
-  var rows=_mpFamSel?baseRows.filter(_mpFamPass):baseRows;
+  var rows=_mpFamSel.length?baseRows.filter(_mpFamPass):baseRows;
   return _mpSortRows(rows.slice());
 }
 function renderProjectsBody(){
   var body=document.getElementById('mpBody');
   if(!body)return;
   var baseRows=_mpFilteredProjects(true);
-  if(_mpFamSel&&!baseRows.some(function(mp){return _mpFamily(mp)===_mpFamSel;})){ _mpFamSel=''; _mpSubSel=[]; }   // 다른 필터로 그 제품군이 사라지면 해제
-  var rows=_mpFamSel?baseRows.filter(_mpFamPass):baseRows;
+  // 다른 필터로 선택한 제품군이 목록에서 사라지면 그 제품군 선택만 해제
+  var gone=_mpFamSel.filter(function(f){return !baseRows.some(function(mp){return _mpFamily(mp)===f;});});
+  if(gone.length){ _mpFamSel=_mpFamSel.filter(function(f){return gone.indexOf(f)<0;}); _mpSubSel=_mpSubSel.filter(function(x){return gone.indexOf(x.split('|')[0])<0;}); }
+  var rows=_mpFamSel.length?baseRows.filter(_mpFamPass):baseRows;
   _mpUpdateSummary(baseRows,rows.length);
   if(!rows.length){
     body.innerHTML='<div style="padding:30px 10px;text-align:center;color:#707080;font-size:13px">'
