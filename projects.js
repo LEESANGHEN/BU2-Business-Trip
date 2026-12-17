@@ -444,18 +444,17 @@ function _mpFamily(mp){
   if(/FP3D/i.test(n)) return 'FP3D';
   if(/MPSI/i.test(n)) return 'MPSI';
   if(/VRS/i.test(n)) return 'VRS';
-  if(/590/.test(n)) return '590';
-  if(/580/.test(n)) return '580';
+  if(/590|580|500S/i.test(n)) return 'Warpage';   // 590·580·500S 3개 설비군은 Warpage 하나로 묶는다
   if(/640/.test(n)) return '640HX';
-  if(/NTV|SMTV|CTV|BTV/i.test(n)) return 'NTV(SMTV)';
+  if(/NTV|SMTV|CTV|BTV/i.test(n)) return 'SMTV';
   return '기타(개조·이설 등)';
 }
-// 제품군 세부 구분: NTV(SMTV)는 V0~V3, LTV는 LTV100/200/200P/300. 칩을 눌러 제품군을 고르면 그 아래에 체크박스가 나타나
+// 제품군 세부 구분: SMTV는 V0~V3, LTV는 LTV100/200/200P/300. 칩을 눌러 제품군을 고르면 그 아래에 체크박스가 나타나
 // 여러 개를 함께 고를 수 있고, 아무것도 체크하지 않으면 그 제품군 전체가 보인다
-var _MP_SUBFAM={'NTV(SMTV)':['V0','V1','V2','V3','T1','기타'],'LTV':['LTV100','LTV200','LTV200P','LTV300','기타'],'HL':['HL1000','HL2000','기타']};
+var _MP_SUBFAM={'SMTV':['V0','V1','V2','V3','T1','기타'],'LTV':['LTV100','LTV200','LTV200P','LTV300','기타'],'HL':['HL1000','HL2000','기타']};
 function _mpSubFamily(mp,fam){
   var n=String(mp.projectName||''), m;
-  if(fam==='NTV(SMTV)'){ m=n.match(/\b([VT])([0-9])\b/i); return m?m[1].toUpperCase()+m[2]:'기타'; }
+  if(fam==='SMTV'){ m=n.match(/\b([VT])([0-9])\b/i); return m?m[1].toUpperCase()+m[2]:'기타'; }
   if(fam==='HL'){ m=n.match(/HL\s*(\d{3,4})/i); return m?'HL'+m[1]:'기타'; }
   if(fam==='LTV'){ m=n.match(/LTV\s*(\d{3})\s*(P?)/i); return m?('LTV'+m[1]+(m[2]?'P':'')):'기타'; }
   return '';
@@ -488,7 +487,7 @@ function _mpUpdateSummary(baseRows,shown){
   if(keys.length) h+='<span class="mp-sum-sep">제품군별</span>'+keys.map(function(k){
     return '<span class="mp-sum-chip'+(_mpFamSel===k?' on':'')+'" data-fam="'+_esc(k)+'" onclick="mpToggleFam(this)" title="'+(_mpFamSel===k?'다시 누르면 전체 보기':'이 제품군만 보기')+'"><i class="mp-lamp"></i>'+_esc(k)+' <b>'+fam[k]+'</b></span>';
   }).join('');
-  // 세부 구분이 있는 제품군(NTV(SMTV)·LTV)을 골랐으면 아래 줄에 체크박스로 V0~V3 / LTV100~300을 보여준다
+  // 세부 구분이 있는 제품군(SMTV·LTV)을 골랐으면 아래 줄에 체크박스로 V0~V3 / LTV100~300을 보여준다
   var subs=_MP_SUBFAM[_mpFamSel];
   if(subs){
     var sc={}; baseRows.forEach(function(mp){ if(_mpFamily(mp)===_mpFamSel){ var s=_mpSubFamily(mp,_mpFamSel); sc[s]=(sc[s]||0)+1; } });
