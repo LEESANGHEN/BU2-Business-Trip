@@ -449,12 +449,13 @@ function _mpFamily(mp){
   if(/NTV|SMTV|CTV|BTV/i.test(n)) return 'SMTV';
   return '기타(개조·이설 등)';
 }
-// 제품군 세부 구분: SMTV는 V0~V3, LTV는 LTV100/200/200P/300. 칩을 눌러 제품군을 고르면 그 아래에 체크박스가 나타나
+// 제품군 세부 구분: SMTV는 V0~V3, Warpage는 500S/580/590, LTV는 LTV100/200/200P/300. 칩을 눌러 제품군을 고르면 그 아래에 체크박스가 나타나
 // 여러 개를 함께 고를 수 있고, 아무것도 체크하지 않으면 그 제품군 전체가 보인다
-var _MP_SUBFAM={'SMTV':['V0','V1','V2','V3','T1','기타'],'LTV':['LTV100','LTV200','LTV200P','LTV300','기타'],'HL':['HL1000','HL2000','기타']};
+var _MP_SUBFAM={'SMTV':['V0','V1','V2','V3','T1','기타'],'LTV':['LTV100','LTV200','LTV200P','LTV300','기타'],'HL':['HL1000','HL2000','기타'],'Warpage':['500S','580','590','기타']};
 function _mpSubFamily(mp,fam){
   var n=String(mp.projectName||''), m;
   if(fam==='SMTV'){ m=n.match(/\b([VT])([0-9])\b/i); return m?m[1].toUpperCase()+m[2]:'기타'; }
+  if(fam==='Warpage'){ m=n.match(/500S|590|580/i); return m?m[0].toUpperCase():'기타'; }
   if(fam==='HL'){ m=n.match(/HL\s*(\d{3,4})/i); return m?'HL'+m[1]:'기타'; }
   if(fam==='LTV'){ m=n.match(/LTV\s*(\d{3})\s*(P?)/i); return m?('LTV'+m[1]+(m[2]?'P':'')):'기타'; }
   return '';
