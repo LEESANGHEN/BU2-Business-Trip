@@ -673,6 +673,7 @@ function renderEquipGrid(){
   var msDateItem=items.find(function(i){return i.id==='ei21';});
   var scrollItems=items.filter(function(i){
     if(i.id==='ei21') return false;
+    if(i.hidden&&!_equipEditMode) return false;   // '화면에서 숨김'으로 표시한 항목은 보기 모드에서 열을 그리지 않는다(수정 모드에서는 다시 켤 수 있게 보인다)
     var s=i.siteIds;
     if(!s||s.length===0) return true;
     return s.some(function(sid){return _equipSiteMatchesFilter(sid);});
@@ -1247,6 +1248,7 @@ function openEditEquipItem(itemId){
     +'<input type="text" id="eq_edit_name" value="'+item.name+'"></div>'
     +_buildEquipGroupPickerHtml(item.groupName||'')
     +_buildSiteCheckboxesHtml(item.siteIds||[])
+    +'<div class="fg"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="eq_edit_hidden"'+(item.hidden?' checked':'')+'> 화면에서 숨김 (보기 모드에서 이 열을 표시하지 않음, 데이터는 그대로)</label></div>'
     +'<div class="mfoot">'
     +'<button class="btn sm" onclick="cm()">취소</button>'
     +'<button class="btn sm pri" onclick="saveEditEquipItem(\''+itemId+'\')">저장</button>'
@@ -1271,6 +1273,7 @@ function saveEditEquipItem(itemId){
     }
   });
   item.name=name;item.groupName=group;item.siteIds=newSiteIds;
+  var hid=document.getElementById('eq_edit_hidden'); item.hidden=!!(hid&&hid.checked);
   _touch(item);
   saveData();cm();renderEquipTab();
 }
