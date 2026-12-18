@@ -156,6 +156,41 @@ function _gwMapSite(it){
   return {siteId:'',cands:scored.slice(0,5).map(function(x){return x.site.id;}),how:'확인 필요'};
 }
 
+// 사이트 칸에 직접 입력한 이름 처리 — 기존 사이트면 그 사이트를, 없으면 반영할 때 새로 만든다('__new__:이름' 임시 값)
+var GW_NEW_SITE='__new__:';
+function _gwSiteName(id){
+  if(String(id||'').indexOf(GW_NEW_SITE)===0) return String(id).slice(GW_NEW_SITE.length);
+  var s=S.sites.find(function(x){return x.id===id;}); return s?s.name:'';
+}
+function _gwFindSiteByName(name){
+  var n=_gwNorm(name); if(!n) return null;
+  return S.sites.find(function(x){return _gwNorm(x.name)===n;})||null;
+}
+// 새 사이트를 넣을 국가 그룹: 한국→국내, 그 외는 '중국(China)'처럼 국가명으로 시작하는 그룹
+function _gwGroupFor(country){
+  var c=String(country||'').trim(); if(c==='한국'||c==='국내') return {id:'domestic',country:'국내'};
+  var g=(S.groups||[]).find(function(x){return c&&String(x.name).indexOf(c)===0;});
+  return g?{id:g.id,country:c}:null;
+}
+// 반영 직전에 호출: 임시 사이트면 실제 사이트를 만들어 r.siteId를 바꾼다. 만들 수 없으면 ''
+function _gwEnsureSite(r){
+  if(String(r.siteId||'').indexOf(GW_NEW_SITE)!==0) return r.siteId;
+  var name=_gwSiteName(r.siteId), ex=_gwFindSiteByName(name);
+  if(ex){ r.siteId=ex.id; return ex.id; }
+  var g=_gwGroupFor(r.country);
+  if(!g){ alert('새 사이트 "'+name+'"의 국가('+(r.country||'알 수 없음')+') 그룹을 찾지 못했습니다. 사이트 관리에서 그룹을 먼저 추가하거나 기존 사이트를 선택하세요.'); return ''; }
+  var def=(typeof _smGroupDefaults==='function')?_smGroupDefaults(g.id):{color:'#1558a0'};
+  var baseId=name.replace(/[^a-zA-Z0-9가-힣]/g,'_').replace(/_+/g,'_').replace(/^_|_$/g,'')||'site';
+  var newId=baseId,n=2;
+  while(S.sites.find(function(x){return x.id===newId;})||_isDeleted('sites',newId)) newId=baseId+'_'+n++;
+  var rec={id:newId,name:name,color:def.color,groupId:g.id,country:g.country};
+  var city=String(r.city||'').trim();
+  if(city&&_gwNorm(name)!==_gwNorm(r.country)) rec.region=city;   // 사이트 이름이 국가명("중국")이면 세부 지역은 비운다
+  S.sites.push(_touch(rec));
+  if(r.docs&&r.docs[0]) _gwSaveMap(_gwSiteKey(r.docs[0]),newId);
+  r.siteId=newId; return newId;
+}
+
 function _gwAppPersonNames(){
   var set={};
   S.schedules.forEach(function(sc){ String(sc.name||'').split(/[,，、]/).map(function(s){return s.trim();}).filter(Boolean).forEach(function(n){set[n]=true;}); });
@@ -381,6 +416,7 @@ function _gwApplyRow(row){
   if(!row.siteId) return 'site';
   var pname=(row.project||'').trim(); if(!pname) return 'project';
   if(!row.appName&&!row.type) return 'type';
+  if(!_gwEnsureSite(row)) return 'site';
   var proj=S.projects.find(function(p){return p.siteId===row.siteId&&p.name===pname;});
   if(!proj){ proj=_touch({id:_createProjectId(pname),siteId:row.siteId,name:pname}); S.projects.push(proj); }
   var same=S.schedules.filter(function(s){return s.projectId===proj.id&&_gwPersonOf(s).indexOf(row.appName||row.person)>=0;}).length;
@@ -468,18 +504,21 @@ function _gwClsLabel(r){
 function _gwRowHtml(r){
   var site=S.sites.find(function(s){return s.id===r.siteId;});
   var siteCell;
-  if(r.cls==='check'&&!r.scId||!r.siteId){
+  if(!r.scId||!r.siteId){
+    // 아직 앱 일정이 없는 행은 사이트를 고르거나 직접 입력한다(목록에 없는 이름이면 반영할 때 새 사이트로 등록)
     var cands=r.siteCands.map(function(id){return S.sites.find(function(s){return s.id===id;});}).filter(Boolean);
-    var all=S.sites.slice().sort(function(a,b){return a.name.localeCompare(b.name,'ko');});
-    siteCell='<select onchange="gwSetSite('+r.gi+',this.value)"><option value="">사이트 선택...</option>'
-      +(cands.length?'<optgroup label="추천">'+cands.map(function(s){return '<option value="'+_esc(s.id)+'"'+(s.id===r.siteId?' selected':'')+'>'+_esc(s.name)+'</option>';}).join('')+'</optgroup>':'')
-      +'<optgroup label="전체">'+all.map(function(s){return '<option value="'+_esc(s.id)+'"'+(s.id===r.siteId?' selected':'')+'>'+_esc(s.name)+'</option>';}).join('')+'</optgroup></select>'
+    var candIds={}; cands.forEach(function(s){candIds[s.id]=1;});
+    var all=S.sites.slice().sort(function(a,b){return a.name.localeCompare(b.name,'ko');}).filter(function(s){return !candIds[s.id];});
+    var isNewSite=String(r.siteId||'').indexOf(GW_NEW_SITE)===0;
+    siteCell='<input type="text" list="gw_sl_'+r.gi+'" value="'+_esc(_gwSiteName(r.siteId))+'" placeholder="사이트 선택 또는 직접 입력" onchange="gwSetSiteName('+r.gi+',this.value)" style="width:150px">'
+      +'<datalist id="gw_sl_'+r.gi+'">'+cands.concat(all).map(function(s){return '<option value="'+_esc(s.name)+'">';}).join('')+'</datalist>'
+      +(isNewSite?'<div class="gw-sub" style="color:#4aaa70">새 사이트로 등록됩니다('+_esc(r.country||'')+')</div>':'')
       +'<div class="gw-sub">'+_esc(r.customer+' / '+r.city+' / '+r.country)+'</div>';
   }else siteCell=_esc(site?site.name:'')+'<div class="gw-sub">'+_esc(r.customer+' / '+r.city)+'</div>';
   var needNew=!r.scId;
   var extra='';
   if(needNew&&(r.cls==='new'||r.cls==='check')){
-    extra='<div class="gw-sub">프로젝트: <input type="text" list="gw_pl_'+r.gi+'" value="'+_esc(r.project)+'" onchange="gwSetProject('+r.gi+',this.value)" style="width:150px" placeholder="프로젝트명"><datalist id="gw_pl_'+r.gi+'">'+S.projects.filter(function(p){return p.siteId===r.siteId;}).map(function(p){return '<option value="'+_esc(p.name)+'">';}).join('')+'</datalist></div>';
+    extra='<div class="gw-sub">프로젝트: <input type="text" list="gw_pl_'+r.gi+'" value="'+_esc(r.project)+'" onchange="gwSetProject('+r.gi+',this.value)" style="width:150px" placeholder="프로젝트명"><datalist id="gw_pl_'+r.gi+'">'+S.projects.filter(function(p){return p.siteId===r.siteId;}).map(function(p){return '<option value="'+_esc(p.name)+'">';}).join('')+'<option value="고객사 업무 협의"></datalist></div>';
     if(!r.appName) extra+='<div class="gw-sub">새 출장자 구분: <select onchange="gwSetType('+r.gi+',this.value)"><option value="">선택...</option>'
       +[['tech','기술'],['outsource','외주'],['localOutsource','현지외주'],['hq','본사'],['vision','비전'],['host','호스트']].map(function(o){return '<option value="'+o[0]+'"'+(r.type===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>';
   }
@@ -519,6 +558,15 @@ function gwSetSite(gi,siteId){
   // 사이트가 정해지면 앱 일정 매칭을 다시 계산
   var res=_gwReanalyzeRow(r);
   _gwRender();
+}
+// 사이트 칸에 이름을 직접 입력/선택했을 때: 기존 사이트면 그대로, 없으면 임시 새 사이트로 둔다(빈 값이면 선택 해제)
+function gwSetSiteName(gi,v){
+  var r=_gwRow(gi), name=String(v||'').trim();
+  if(!name){ r.siteId=''; _gwReanalyzeRow(r); _gwRender(); return; }
+  var ex=_gwFindSiteByName(name);
+  if(ex){ gwSetSite(gi,ex.id); return; }
+  r.siteId=GW_NEW_SITE+name;
+  _gwReanalyzeRow(r); _gwRender();
 }
 function gwSetProject(gi,v){ var r=_gwRow(gi); r.project=v.trim(); _gwRecls(r); _gwRender(); }
 function gwSetType(gi,v){ var r=_gwRow(gi); r.type=v; _gwRecls(r); _gwRender(); }
