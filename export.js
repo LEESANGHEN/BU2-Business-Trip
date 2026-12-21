@@ -125,6 +125,7 @@ function _buildProjectsSheet(wb){
     if(mp.poType){
       poTxt=(_MP_PO_DOTS[mp.poType]||'')+' '+mp.poType;
       if(mp.poType==='정식 PO'&&mp.poFrom) poTxt+=' (↩'+mp.poFrom+')';
+      if(mp.poType==='대체 출하'&&mp.poRef) poTxt+=' (↔'+mp.poRef+')';
       if(_mpPoPending(mp)){ var pdn=_mpPoDays(mp.poDate); if(pdn!=null&&pdn>=0) poTxt+=' D+'+pdn; if(_mpPoWarn(mp)) poTxt+=' ⚠'; }
     }
     var vals=[
