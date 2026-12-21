@@ -633,7 +633,7 @@ function renderProjectsTable(rows){
   html+='<th style="width:28px"><input type="checkbox" '+(_allSelected?'checked':'')+' onclick="event.stopPropagation()" onchange="toggleMpSelectAll(this.checked)" title="화면에 보이는 전체 선택"></th>';
   // 열: 구분 · 고객사 · 설비명 · 시리얼 · 생산 호기(현장 호기) · 이관일 · 셋업 장소 · 셋업 완료 · 출하일 · 이관→출하 · 진행 현황 · 출장 담당자 · 상태 (날짜는 YY.MM.DD)
   html+=thS('category','colCategory',t('colCategory'));
-  html+=thS('poType','colPoType','PO 구분','ERP 수주리스트 기준 계약 확정도입니다(LOI → 선진행 → 정식 PO).\n●●● 정식 PO: LOI·선진행 표시가 없거나 정식 PO로 전환된 수주(↩는 전환 전 출신)\n○●○ 선진행: 선진행으로 수주만 받은 상태, 정식 PO 전\n●○○ LOI: LOI로 제작 중, 정식 PO 전\n●●○ LOI 선진행: LOI 기반 선진행 요청\n⇄ 대체 출하: 다른 호기로 받은 PO를 이 호기로 갈음해 출하(↔는 수주 근거 호기)\nD+N: LOI·선진행 수주일부터 지난 일수\n⚠ : 정식 PO 전인데 이관일이 90일 이내(이미 지난 경우 포함)');
+  html+=thS('poType','colPoType','PO 구분','ERP 수주리스트 기준 계약 확정도입니다(LOI → 선진행 → 정식 PO).\n●●● 정식 PO: LOI·선진행 표시가 없거나 정식 PO로 전환된 수주(↩는 전환 전 출신)\n○●○ 선진행: 선진행으로 수주만 받은 상태, 정식 PO 전\n●○○ LOI: LOI로 제작 중, 정식 PO 전\n●●○ LOI 선진행: LOI 기반 선진행 요청\n↔N호기 대체 출하: 다른 호기로 받은 PO를 이 호기로 갈음해 출하(수주 근거 호기)\nD+N: LOI·선진행 수주일부터 지난 일수\n⚠ : 정식 PO 전인데 이관일이 90일 이내(이미 지난 경우 포함)');
   html+=thS('customer','colCustomerHdr',t('mpCustomer'))+thS('projectName','colProject',t('colProject'));
   html+=thS('serial','colSerialNo','설비 시리얼 넘버');
   html+=thS('prodUnit','colUnitCombined2',(typeof _lang!=='undefined'&&_lang!=='ko')?t('colUnitCombined'):'생산 호기(현장 호기)');
@@ -709,18 +709,17 @@ function _mpStatusBadge(st){ return _mpBadge(st,_MP_STATUS_BADGE_STYLE,tStatus(s
 /* ── PO 구분 (2026-12-21): ERP 수주리스트(수주유형·비고의 LOI/선진행 문구) 기준 "계약 확정도" ──
    저장 필드: poType(정식 PO / 선진행 / LOI / LOI 선진행 / 수주 없음, 빈 값=미확인), poFrom(정식 PO로 넘어온 건의 출신: LOI/선진행),
    poDate(LOI·선진행 수주일), poConvDate(정식 PO 전환일), poSO(ERP 수주번호), poAsOf(ERP 확인일) */
-var _MP_PO_TYPES=['정식 PO','선진행','LOI','LOI 선진행','대체 출하','수주 없음'];
+var _MP_PO_TYPES=['정식 PO','선진행','LOI','LOI 선진행','수주 없음'];
 var _MP_PO_BADGE_STYLE={
   '정식 PO':'background:#1a4a2a;color:#4aaa70;border:1px solid #2a6a3a',
   '선진행':'background:#3a3010;color:#d4b02e;border:1px solid #6a5a1a',
   'LOI':'background:#3a2a10;color:#e0972e;border:1px solid #6a4a1a',
   'LOI 선진행':'background:#4a1c10;color:#f08a66;border:1px solid #8a3a22',
-  '대체 출하':'background:#103a3a;color:#2ecccc;border:1px solid #1a6a6a',
   '수주 없음':'background:var(--bg-hover);color:var(--tx-dim);border:1px solid var(--bd-main)'
 };
-// 계약 확정도 점: LOI → 선진행 → 정식 PO 3단계 중 어디까지 왔는가. '대체 출하'는 다른 호기로 받은 PO를 이 호기로 갈음해 출하하는 건(수주 근거=poRef)
-var _MP_PO_DOTS={'LOI':'●○○','LOI 선진행':'●●○','선진행':'○●○','정식 PO':'●●●','대체 출하':'⇄','수주 없음':'○○○'};
-var _MP_PO_RANK={'LOI':0,'LOI 선진행':1,'선진행':2,'정식 PO':3,'대체 출하':3.5,'수주 없음':4};
+// 계약 확정도 점: LOI → 선진행 → 정식 PO 3단계 중 어디까지 왔는가. 다른 호기로 받은 PO를 이 호기로 갈음해 출하하는 건은 정식 PO + poRef(수주 근거 호기)로 표시한다
+var _MP_PO_DOTS={'LOI':'●○○','LOI 선진행':'●●○','선진행':'○●○','정식 PO':'●●●','수주 없음':'○○○'};
+var _MP_PO_RANK={'LOI':0,'LOI 선진행':1,'선진행':2,'정식 PO':3,'수주 없음':4};
 var _MP_PO_WARN_DAYS=90;     // 정식 PO 전인데 이관일까지 이 일수 이내(이미 지난 경우 포함)면 ⚠
 function _mpPoPending(mp){ return mp.poType==='LOI'||mp.poType==='LOI 선진행'||mp.poType==='선진행'; }   // 정식 PO 전
 function _mpPoDays(from){ if(!from) return null; return Math.round((TODAY-pd(from))/86400000); }
@@ -739,7 +738,7 @@ function _mpPoWarnText(mp,w){
 function _mpPoTitle(mp){
   var t=[];
   if(mp.poType) t.push('PO 구분: '+mp.poType+(mp.poFrom?' ('+mp.poFrom+' 출신)':''));
-  if(mp.poType==='대체 출하'&&mp.poRef) t.push(mp.poRef+' 수주분을 이 호기로 대체 출하합니다(수주 근거: '+mp.poRef+')');
+  if(mp.poRef) t.push(mp.poRef+' 수주분을 이 호기로 대체 출하합니다(수주 근거: '+mp.poRef+')');
   if(mp.poSO) t.push('ERP 수주번호: '+mp.poSO);
   if(mp.poDate) t.push((mp.poFrom||(mp.poType==='선진행'?'선진행':'LOI'))+' 수주일: '+mp.poDate);
   if(mp.poConvDate) t.push('정식 PO 전환: '+mp.poConvDate);
@@ -751,7 +750,7 @@ function _mpPoCell(mp){
   if(!ty) return '<span class="mp-po-none" title="ERP 수주 구분을 아직 확인하지 않았습니다">-</span>';
   var h='<span style="'+(_MP_PO_BADGE_STYLE[ty]||'')+';padding:3px 9px;border-radius:5px;font-size:12px;font-weight:500;white-space:nowrap;cursor:default" title="'+_esc(_mpPoTitle(mp))+'"><span class="mp-po-dots">'+(_MP_PO_DOTS[ty]||'')+'</span> '+_esc(ty)+'</span>';
   if(ty==='정식 PO'&&mp.poFrom) h+=' <span class="mp-po-from" title="'+_esc(_mpPoTitle(mp))+'">↩'+_esc(mp.poFrom)+'</span>';
-  if(ty==='대체 출하'&&mp.poRef) h+=' <span class="mp-po-from" title="'+_esc(_mpPoTitle(mp))+'">↔'+_esc(String(mp.poRef).replace(/\s*\(.*$/,''))+'</span>';
+  if(mp.poRef) h+=' <span class="mp-po-from" title="'+_esc(_mpPoTitle(mp))+'">↔'+_esc(String(mp.poRef).replace(/\s*\(.*$/,''))+' 대체 출하</span>';
   if(_mpPoPending(mp)){
     var d=_mpPoDays(mp.poDate);
     if(d!=null&&d>=0) h+=' <span class="mp-po-age" title="'+_esc((mp.poType==='선진행'?'선진행':'LOI')+' 수주일 '+mp.poDate+'부터 '+d+'일째 정식 PO 전')+'">D+'+d+'</span>';
@@ -863,7 +862,7 @@ function _mpFormHtml(mp){
     +txt('mp_poRef','대체 출하 시 수주 근거 호기',v('poRef'),' placeholder="예: 121호기 (IP2NS0EI04)"')
     +dateFld('mp_poDate','LOI·선진행 수주일',ie?mp.poDate:'')+dateFld('mp_poConvDate','정식 PO 전환일',ie?mp.poConvDate:'')+dateFld('mp_poAsOf','ERP 확인일',ie?mp.poAsOf:'')
     +'</div>';
-  html+='<div class="mp-hint">ERP 수주리스트(수주유형·비고의 LOI/선진행 문구)로 확인한 계약 확정도입니다. 정식 PO 전(LOI·선진행)인데 이관일이 90일 이내이면 목록에 ⚠가 표시됩니다. 다른 호기로 받은 PO를 이 호기로 갈음해 출하하면 "대체 출하"를 고르고 수주 근거 호기를 적으세요.</div>';
+  html+='<div class="mp-hint">ERP 수주리스트(수주유형·비고의 LOI/선진행 문구)로 확인한 계약 확정도입니다. 정식 PO 전(LOI·선진행)인데 이관일이 90일 이내이면 목록에 ⚠가 표시됩니다. 다른 호기로 받은 PO를 이 호기로 갈음해 출하하면 PO 구분은 "정식 PO"로 두고 "대체 출하 시 수주 근거 호기" 칸에 그 호기를 적으세요(목록에 ↔호기 대체 출하로 표시됩니다).</div>';
   html+=sec('일정');
   html+='<div class="mp-grid mp-g3">'
     +dateFld('mp_transferDate','이관일',effT)+dateFld('mp_setupDone','셋업 완료일',ie?mp.setupDone:'')+dateFld('mp_shipDate','출하일',effS)
@@ -997,7 +996,7 @@ function _mpReadForm(){
     setupManager:v('mp_setupManager'), setupLocation:v('mp_setupLocation'),
     tripManager:v('mp_tripManager'), setupDone:v('mp_setupDone'),    transferDate:v('mp_transferDate'), shipDate:v('mp_shipDate'),
     status:v('mp_status'),
-    poType:v('mp_poType'), poFrom:v('mp_poType')==='정식 PO'?v('mp_poFrom'):'', poSO:v('mp_poSO'), poRef:v('mp_poType')==='대체 출하'?v('mp_poRef'):'', poDate:v('mp_poDate'), poConvDate:v('mp_poConvDate'), poAsOf:v('mp_poAsOf')
+    poType:v('mp_poType'), poFrom:v('mp_poType')==='정식 PO'?v('mp_poFrom'):'', poSO:v('mp_poSO'), poRef:v('mp_poRef'), poDate:v('mp_poDate'), poConvDate:v('mp_poConvDate'), poAsOf:v('mp_poAsOf')
   };
 }
 // 하나로 합친 이관일/출하일을 프로젝트에 넣는다: "변경" 값이 이미 있으면 그 값을 고치고(최초값은 기록으로 남김), 없으면 최초값 칸에 넣는다
