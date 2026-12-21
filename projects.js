@@ -121,7 +121,7 @@ function homeGoToProjectsByStatus(status){
   _mpMS={region:[],customer:[],project:[],location:[],status:status?[status]:[],transferMonth:[],setupMonth:[],shipMonth:[]};
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel=[];_mpSubSel=[];
+  _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
   _mpViewHidden=false;
   switchTab('projects');
 }
@@ -131,7 +131,7 @@ function homeGoToProjectsBy(key,val){
   _mpMS[key]=[val];
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel=[];_mpSubSel=[];
+  _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
   _mpViewHidden=false;
   switchTab('projects');
 }
@@ -142,7 +142,7 @@ function homeGoToProjectsByMonth(key,ym){
   _mpMS[key]=[ym];
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel=[];_mpSubSel=[];
+  _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
   _mpViewHidden=false;
   _mpSortKey=(key==='setupMonth')?'transferDate':'shipDate';
   _mpSortAsc=true;
@@ -155,7 +155,7 @@ function togglePmHideInactive(){
   if(_mpHideInactive){
     _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[]};
     _mpSearch='';
-    _mpFamSel=[];_mpSubSel=[];
+    _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
     _mpSortKey='category'; _mpSortAsc=false;
     _mpViewHidden=false;
     renderProjectsTab();
@@ -480,7 +480,7 @@ function mpToggleSub(el){
   renderProjectsBody();
 }
 function mpClearSub(fm){ _mpSubSel=_mpSubSel.filter(function(x){return x.indexOf(fm+'|')!==0;}); renderProjectsBody(); }
-function _mpUpdateSummary(baseRows,shown){
+function _mpUpdateSummary(baseRows,shown,famRows){
   var el=document.getElementById('mpSummary'); if(!el) return;
   var fam={}; baseRows.forEach(function(mp){ var f=_mpFamily(mp); fam[f]=(fam[f]||0)+1; });
   var keys=Object.keys(fam).sort(function(a,b){return fam[b]-fam[a]||a.localeCompare(b,'ko');});
@@ -490,6 +490,14 @@ function _mpUpdateSummary(baseRows,shown){
     var on=_mpFamSel.indexOf(k)>=0;
     return '<span class="mp-sum-chip'+(on?' on':'')+'" data-fam="'+_esc(k)+'" onclick="mpToggleFam(this)" title="'+(on?'다시 누르면 선택 해제':'눌러서 선택(여러 개 선택 가능)')+'"><i class="mp-lamp"></i>'+_esc(k)+' <b>'+fam[k]+'</b></span>';
   }).join('');
+  // PO 구분 칩 — "진행중 N대 중 정식 PO 전 M대"를 바로 보여주고, 누르면 그 건만 필터한다(다시 누르면 해제)
+  var _pr=famRows||baseRows, _pre=_pr.filter(_mpPoPending), _warn=_pr.filter(function(mp){return !!_mpPoWarn(mp);});
+  if(_pre.length||_mpPoFilter){
+    var nL=_pre.filter(function(mp){return mp.poType!=='선진행';}).length, nP=_pre.length-nL;
+    h+='<span class="mp-sum-sep">PO 구분</span>'
+      +'<span class="mp-sum-chip mp-po-chip'+(_mpPoFilter==='pre'?' on':'')+'" onclick="mpTogglePo(\'pre\')" title="LOI·선진행 상태로 아직 정식 PO를 받지 못한 설비만 보기(다시 누르면 해제)"><i class="mp-lamp mp-lamp-po"></i>정식 PO 전 <b>'+_pre.length+'</b><span class="mp-po-sub">LOI '+nL+' · 선진행 '+nP+'</span></span>'
+      +'<span class="mp-sum-chip mp-po-chip warn'+(_mpPoFilter==='warn'?' on':'')+'" onclick="mpTogglePo(\'warn\')" title="정식 PO 전인데 이관일이 '+_MP_PO_WARN_DAYS+'일 이내이거나 이미 지난 설비만 보기(다시 누르면 해제)">⚠ 이관 '+_MP_PO_WARN_DAYS+'일 이내 <b>'+_warn.length+'</b></span>';
+  }
   // 세부 구분이 있는 제품군(SMTV·LTV)을 골랐으면 아래 줄에 체크박스로 V0~V3 / LTV100~300을 보여준다
   _mpFamSel.forEach(function(fm){
     var subs=_MP_SUBFAM[fm]; if(!subs) return;
@@ -506,8 +514,13 @@ function _mpUpdateSummary(baseRows,shown){
 function _mpScreenRows(){
   var baseRows=_mpFilteredProjects(true);
   var rows=_mpFamSel.length?baseRows.filter(_mpFamPass):baseRows;
+  if(_mpPoFilter) rows=rows.filter(_mpPoPass);
   return _mpSortRows(rows.slice());
 }
+// PO 구분 칩 필터: 'pre'=정식 PO 전(LOI·선진행), 'warn'=정식 PO 전이면서 이관일 90일 이내(⚠)
+var _mpPoFilter='';
+function _mpPoPass(mp){ return _mpPoFilter==='pre'?_mpPoPending(mp):_mpPoFilter==='warn'?!!_mpPoWarn(mp):true; }
+function mpTogglePo(k){ _mpPoFilter=(_mpPoFilter===k)?'':k; renderProjectsBody(); }
 function renderProjectsBody(){
   var body=document.getElementById('mpBody');
   if(!body)return;
@@ -516,7 +529,9 @@ function renderProjectsBody(){
   var gone=_mpFamSel.filter(function(f){return !baseRows.some(function(mp){return _mpFamily(mp)===f;});});
   if(gone.length){ _mpFamSel=_mpFamSel.filter(function(f){return gone.indexOf(f)<0;}); _mpSubSel=_mpSubSel.filter(function(x){return gone.indexOf(x.split('|')[0])<0;}); }
   var rows=_mpFamSel.length?baseRows.filter(_mpFamPass):baseRows;
-  _mpUpdateSummary(baseRows,rows.length);
+  var _famRows=rows;                       // PO 구분 칩 숫자는 제품군 필터까지만 적용한 목록으로 센다(칩을 눌러도 숫자가 안 바뀌게)
+  if(_mpPoFilter) rows=rows.filter(_mpPoPass);
+  _mpUpdateSummary(baseRows,rows.length,_famRows);
   if(!rows.length){
     body.innerHTML='<div style="padding:30px 10px;text-align:center;color:#707080;font-size:13px">'
       +(_mpViewHidden?'숨긴 프로젝트가 없습니다. 목록에서 프로젝트를 선택하고 "선택 숨기기"를 누르면 여기에 모입니다.':S.masterProjects.length?'해당 조건의 프로젝트가 없습니다.':'등록된 프로젝트가 없습니다. 엑셀 데이터를 가져오거나 새로 등록하세요.')
@@ -538,6 +553,7 @@ function _mpSortRows(rows){
     else if(k==='setupDone'){ v=String(a.setupDone||'9999').localeCompare(String(b.setupDone||'9999')); }
     else if(k==='daysToShip'){ var da=_mpDaysToShip(a), db=_mpDaysToShip(b); v=(da==null?99999:da)-(db==null?99999:db); }
     else if(k==='status') v=_mpStatusRank(a)-_mpStatusRank(b);
+    else if(k==='poType'){ var ra=_MP_PO_RANK[a.poType], rb=_MP_PO_RANK[b.poType]; v=(ra==null?9:ra)-(rb==null?9:rb); }   // 정식 PO 전(LOI)이 먼저, 미확인은 맨 뒤
     else if(k==='prodUnit'||k==='customerUnit') v=_mpUnitCompare(a[k],b[k]);
     else v=String(a[k]||'').localeCompare(String(b[k]||''),'ko');
     if(!_mpSortAsc) v=-v;
@@ -567,9 +583,9 @@ function thP(labelKey,defaultLbl,infoText){
   return '<th>'+_colLabel(labelKey,defaultLbl)+(infoText?_mpInfoIconHtml(infoText):'')+'</th>';
 }
 // 열 제목 옆에 붙는 안내 아이콘 — 데스크탑은 호버, 모바일은 탭으로 같은 툴팁을 보여준다
-function _mpInfoIconHtml(text){
+function _mpInfoIconHtml(text,glyph,extraCls){
   var esc=text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  return ' <span class="mp-info-icon" data-tip="'+esc+'" onmouseenter="_mpShowInfoTip(this)" onmouseleave="_mpHideInfoTip()" onclick="event.stopPropagation();_mpToggleInfoTip(this)">ⓘ</span>';
+  return ' <span class="mp-info-icon'+(extraCls?' '+extraCls:'')+'" data-tip="'+esc+'" onmouseenter="_mpShowInfoTip(this)" onmouseleave="_mpHideInfoTip()" onclick="event.stopPropagation();_mpToggleInfoTip(this)">'+(glyph||'ⓘ')+'</span>';
 }
 function _mpShowInfoTip(el){
   var tip=el.getAttribute('data-tip');
@@ -616,7 +632,9 @@ function renderProjectsTable(rows){
   var _allSelected=rows.length>0&&rows.every(function(mp){return !!_mpSelectedIds[mp.id];});
   html+='<th style="width:28px"><input type="checkbox" '+(_allSelected?'checked':'')+' onclick="event.stopPropagation()" onchange="toggleMpSelectAll(this.checked)" title="화면에 보이는 전체 선택"></th>';
   // 열: 구분 · 고객사 · 설비명 · 시리얼 · 생산 호기(현장 호기) · 이관일 · 셋업 장소 · 셋업 완료 · 출하일 · 이관→출하 · 진행 현황 · 출장 담당자 · 상태 (날짜는 YY.MM.DD)
-  html+=thS('category','colCategory',t('colCategory'))+thS('customer','colCustomerHdr',t('mpCustomer'))+thS('projectName','colProject',t('colProject'));
+  html+=thS('category','colCategory',t('colCategory'));
+  html+=thS('poType','colPoType','PO 구분','ERP 수주리스트 기준 계약 확정도입니다(LOI → 선진행 → 정식 PO).\n●●● 정식 PO: LOI·선진행 표시가 없거나 정식 PO로 전환된 수주(↩는 전환 전 출신)\n○●○ 선진행: 선진행으로 수주만 받은 상태, 정식 PO 전\n●○○ LOI: LOI로 제작 중, 정식 PO 전\n●●○ LOI 선진행: LOI 기반 선진행 요청\nD+N: LOI·선진행 수주일부터 지난 일수\n⚠ : 정식 PO 전인데 이관일이 90일 이내(이미 지난 경우 포함)');
+  html+=thS('customer','colCustomerHdr',t('mpCustomer'))+thS('projectName','colProject',t('colProject'));
   html+=thS('serial','colSerialNo','설비 시리얼 넘버');
   html+=thS('prodUnit','colUnitCombined2',(typeof _lang!=='undefined'&&_lang!=='ko')?t('colUnitCombined'):'생산 호기(현장 호기)');
   html+=thS('transferDate','colTransferDay','이관일');
@@ -688,6 +706,58 @@ function _mpBadge(val,styleMap,label){
 function _mpCategoryBadge(cat){ return _mpBadge(_mpCatNorm(cat),_MP_CATEGORY_BADGE_STYLE); }
 function _mpStatusBadge(st){ return _mpBadge(st,_MP_STATUS_BADGE_STYLE,tStatus(st)); }
 
+/* ── PO 구분 (2026-12-21): ERP 수주리스트(수주유형·비고의 LOI/선진행 문구) 기준 "계약 확정도" ──
+   저장 필드: poType(정식 PO / 선진행 / LOI / LOI 선진행 / 수주 없음, 빈 값=미확인), poFrom(정식 PO로 넘어온 건의 출신: LOI/선진행),
+   poDate(LOI·선진행 수주일), poConvDate(정식 PO 전환일), poSO(ERP 수주번호), poAsOf(ERP 확인일) */
+var _MP_PO_TYPES=['정식 PO','선진행','LOI','LOI 선진행','수주 없음'];
+var _MP_PO_BADGE_STYLE={
+  '정식 PO':'background:#1a4a2a;color:#4aaa70;border:1px solid #2a6a3a',
+  '선진행':'background:#3a3010;color:#d4b02e;border:1px solid #6a5a1a',
+  'LOI':'background:#3a2a10;color:#e0972e;border:1px solid #6a4a1a',
+  'LOI 선진행':'background:#4a1c10;color:#f08a66;border:1px solid #8a3a22',
+  '수주 없음':'background:var(--bg-hover);color:var(--tx-dim);border:1px solid var(--bd-main)'
+};
+// 계약 확정도 점: LOI → 선진행 → 정식 PO 3단계 중 어디까지 왔는가
+var _MP_PO_DOTS={'LOI':'●○○','LOI 선진행':'●●○','선진행':'○●○','정식 PO':'●●●','수주 없음':'○○○'};
+var _MP_PO_RANK={'LOI':0,'LOI 선진행':1,'선진행':2,'정식 PO':3,'수주 없음':4};
+var _MP_PO_WARN_DAYS=90;     // 정식 PO 전인데 이관일까지 이 일수 이내(이미 지난 경우 포함)면 ⚠
+function _mpPoPending(mp){ return mp.poType==='LOI'||mp.poType==='LOI 선진행'||mp.poType==='선진행'; }   // 정식 PO 전
+function _mpPoDays(from){ if(!from) return null; return Math.round((TODAY-pd(from))/86400000); }
+// ⚠ 대상: 정식 PO 전이고, 아직 끝나지 않은 프로젝트이며, 이관일이 90일 이내이거나 이미 지난 경우
+function _mpPoWarn(mp){
+  if(!_mpPoPending(mp)||mp.status==='완료') return null;
+  var tr=_mpEffectiveTransferDate(mp); if(!tr) return null;
+  var d=Math.round((pd(tr)-TODAY)/86400000);
+  return d<=_MP_PO_WARN_DAYS?{days:d,transfer:tr}:null;
+}
+function _mpPoWarnText(mp,w){
+  var kind=mp.poType==='선진행'?'선진행':'LOI';
+  var when=w.days<0?('이관일('+_mpFd(w.transfer)+')이 '+(-w.days)+'일 지났습니다'):(w.days===0?'오늘이 이관일('+_mpFd(w.transfer)+')입니다':'이관일('+_mpFd(w.transfer)+')까지 '+w.days+'일 남았습니다');
+  return '정식 PO 전('+kind+' 상태)인데 '+when+'.\n'+(w.days<0?'정식 PO 없이 생산이 이미 진행되고 있을 수 있습니다.':'정식 PO 없이 생산에 들어가야 할 수 있습니다.')+'\n(이관일 '+_MP_PO_WARN_DAYS+'일 이내 · ERP 수주 기준'+(mp.poAsOf?' '+_mpFd(mp.poAsOf):'')+')';
+}
+function _mpPoTitle(mp){
+  var t=[];
+  if(mp.poType) t.push('PO 구분: '+mp.poType+(mp.poFrom?' ('+mp.poFrom+' 출신)':''));
+  if(mp.poSO) t.push('ERP 수주번호: '+mp.poSO);
+  if(mp.poDate) t.push((mp.poFrom||(mp.poType==='선진행'?'선진행':'LOI'))+' 수주일: '+mp.poDate);
+  if(mp.poConvDate) t.push('정식 PO 전환: '+mp.poConvDate);
+  if(mp.poAsOf) t.push('ERP 확인일: '+mp.poAsOf);
+  return t.join('\n');
+}
+function _mpPoCell(mp){
+  var ty=mp.poType;
+  if(!ty) return '<span class="mp-po-none" title="ERP 수주 구분을 아직 확인하지 않았습니다">-</span>';
+  var h='<span style="'+(_MP_PO_BADGE_STYLE[ty]||'')+';padding:3px 9px;border-radius:5px;font-size:12px;font-weight:500;white-space:nowrap;cursor:default" title="'+_esc(_mpPoTitle(mp))+'"><span class="mp-po-dots">'+(_MP_PO_DOTS[ty]||'')+'</span> '+_esc(ty)+'</span>';
+  if(ty==='정식 PO'&&mp.poFrom) h+=' <span class="mp-po-from" title="'+_esc(_mpPoTitle(mp))+'">↩'+_esc(mp.poFrom)+'</span>';
+  if(_mpPoPending(mp)){
+    var d=_mpPoDays(mp.poDate);
+    if(d!=null&&d>=0) h+=' <span class="mp-po-age" title="'+_esc((mp.poType==='선진행'?'선진행':'LOI')+' 수주일 '+mp.poDate+'부터 '+d+'일째 정식 PO 전')+'">D+'+d+'</span>';
+    var w=_mpPoWarn(mp);
+    if(w) h+=_mpInfoIconHtml(_mpPoWarnText(mp,w),'⚠','mp-warn-icon');
+  }
+  return h;
+}
+
 function renderProjectRow(mp){
   // 생산 호기는 입력값에 "생산"을 붙이지 않고 저장(예: "70호기")하므로, 화면 표시할 때만 "생산 "을 붙인다
   var prodLbl=mp.prodUnit?('생산 '+mp.prodUnit):'';
@@ -704,6 +774,7 @@ function renderProjectRow(mp){
   return '<tr class="pm-person-row">'
     +'<td><input type="checkbox" '+(_mpSelectedIds[mp.id]?'checked':'')+' onchange="toggleMpRowSelect(\''+mp.id+'\',this.checked)"></td>'
     +'<td>'+_mpCategoryBadge(mp.category)+'</td>'
+    +'<td>'+_mpPoCell(mp)+'</td>'
     +'<td class="mp-ell mp-c-cust" title="'+_esc(mp.customer||'')+'">'+_esc(mp.customer||'')+'</td>'
     +'<td class="mp-ell mp-c-proj" title="'+_esc(mp.projectName||'')+'">'+_esc(mp.projectName||'')+'</td>'
     +'<td>'+serialCell+'</td>'
@@ -780,6 +851,15 @@ function _mpFormHtml(mp){
     +txt('mp_prodUnit','생산 호기',v('prodUnit'),' placeholder="예: 70호기 (\'생산\' 제외)"')
     +txt('mp_customerUnit','현장 호기',v('customerUnit'))
     +'</div>';
+  html+=sec('PO 구분 (ERP 수주 기준)');
+  var _poOpts=function(list,cur,blank){ return '<option value="">'+blank+'</option>'+list.map(function(o){return '<option value="'+_esc(o)+'"'+(o===cur?' selected':'')+'>'+_esc(o)+'</option>';}).join(''); };
+  html+='<div class="mp-grid mp-g3">'
+    +'<div class="fg"><label class="fl">PO 구분</label><select id="mp_poType">'+_poOpts(_MP_PO_TYPES,ie?mp.poType:'','미확인')+'</select></div>'
+    +'<div class="fg"><label class="fl">전환 전 출신 (정식 PO일 때)</label><select id="mp_poFrom">'+_poOpts(['LOI','선진행'],ie?mp.poFrom:'','없음')+'</select></div>'
+    +txt('mp_poSO','ERP 수주번호',v('poSO'))
+    +dateFld('mp_poDate','LOI·선진행 수주일',ie?mp.poDate:'')+dateFld('mp_poConvDate','정식 PO 전환일',ie?mp.poConvDate:'')+dateFld('mp_poAsOf','ERP 확인일',ie?mp.poAsOf:'')
+    +'</div>';
+  html+='<div class="mp-hint">ERP 수주리스트(수주유형·비고의 LOI/선진행 문구)로 확인한 계약 확정도입니다. 정식 PO 전(LOI·선진행)인데 이관일이 90일 이내이면 목록에 ⚠가 표시됩니다.</div>';
   html+=sec('일정');
   html+='<div class="mp-grid mp-g3">'
     +dateFld('mp_transferDate','이관일',effT)+dateFld('mp_setupDone','셋업 완료일',ie?mp.setupDone:'')+dateFld('mp_shipDate','출하일',effS)
@@ -912,7 +992,8 @@ function _mpReadForm(){
     prodUnit:v('mp_prodUnit'), customerUnit:v('mp_customerUnit'), serial:v('mp_serial'),
     setupManager:v('mp_setupManager'), setupLocation:v('mp_setupLocation'),
     tripManager:v('mp_tripManager'), setupDone:v('mp_setupDone'),    transferDate:v('mp_transferDate'), shipDate:v('mp_shipDate'),
-    status:v('mp_status')
+    status:v('mp_status'),
+    poType:v('mp_poType'), poFrom:v('mp_poType')==='정식 PO'?v('mp_poFrom'):'', poSO:v('mp_poSO'), poDate:v('mp_poDate'), poConvDate:v('mp_poConvDate'), poAsOf:v('mp_poAsOf')
   };
 }
 // 하나로 합친 이관일/출하일을 프로젝트에 넣는다: "변경" 값이 이미 있으면 그 값을 고치고(최초값은 기록으로 남김), 없으면 최초값 칸에 넣는다

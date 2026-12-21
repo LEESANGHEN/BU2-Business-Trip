@@ -81,6 +81,7 @@ function _buildProjectsSheet(wb){
   // 열 구성은 프로젝트 관리 탭 화면(renderProjectsTable)과 같은 순서·같은 제목
   var cols=[
     {label:_xColLbl('colCategory',t('colCategory')),w:12,align:'center'},
+    {label:_xColLbl('colPoType','PO 구분'),w:22,align:'center'},
     {label:_xColLbl('colCustomerHdr',t('mpCustomer')),w:16,align:'left'},
     {label:_xColLbl('colProject',t('colProject')),w:22,align:'left'},
     {label:_xColLbl('colSerialNo','설비 시리얼 넘버'),w:18,align:'left'},
@@ -119,8 +120,16 @@ function _buildProjectsSheet(wb){
     var days=_mpDaysToShip(mp);
     var cat=_mpCatNorm(mp.category);
     var stEff=_mpEffectiveStatus(mp);
+    // PO 구분: 정식 PO는 "(↩LOI)" 출신, 정식 PO 전은 "D+N", 이관일 90일 이내면 " ⚠" (화면과 같은 의미)
+    var poTxt='';
+    if(mp.poType){
+      poTxt=(_MP_PO_DOTS[mp.poType]||'')+' '+mp.poType;
+      if(mp.poType==='정식 PO'&&mp.poFrom) poTxt+=' (↩'+mp.poFrom+')';
+      if(_mpPoPending(mp)){ var pdn=_mpPoDays(mp.poDate); if(pdn!=null&&pdn>=0) poTxt+=' D+'+pdn; if(_mpPoWarn(mp)) poTxt+=' ⚠'; }
+    }
     var vals=[
       cat,
+      poTxt||'-',
       mp.customer||'',
       mp.projectName||'',
       mp.serial||'',
@@ -140,7 +149,8 @@ function _buildProjectsSheet(wb){
       var o={bg:bg,fg:'#c8c8d4',align:cols[i].align};
       // 구분·상태는 화면의 색 배지와 같은 색으로 표시
       if(i===0) _xBadgeOpts(o,_MP_CATEGORY_BADGE_STYLE[cat]);
-      if(i===11) _xBadgeOpts(o,_MP_STATUS_BADGE_STYLE[stEff]);
+      if(i===1&&mp.poType) _xBadgeOpts(o,_MP_PO_BADGE_STYLE[mp.poType]);
+      if(i===12) _xBadgeOpts(o,_MP_STATUS_BADGE_STYLE[stEff]);
       _xStyle(cell,o);
     });
     row.height=17;
