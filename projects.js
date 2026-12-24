@@ -123,7 +123,7 @@ function homeGoToProjectsByStatus(status){
   _mpMS={region:[],customer:[],project:[],location:[],status:status?[status]:[],transferMonth:[],setupMonth:[],shipMonth:[],poType:[]};
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
+  _mpFamSel=[];_mpSubSel=[];
   _mpViewHidden=false;
   switchTab('projects');
 }
@@ -133,7 +133,7 @@ function homeGoToProjectsBy(key,val){
   _mpMS[key]=[val];
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
+  _mpFamSel=[];_mpSubSel=[];
   _mpViewHidden=false;
   switchTab('projects');
 }
@@ -144,7 +144,7 @@ function homeGoToProjectsByMonth(key,ym){
   _mpMS[key]=[ym];
   _mpHideInactive=false;
   _mpSearch='';
-  _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
+  _mpFamSel=[];_mpSubSel=[];
   _mpViewHidden=false;
   _mpSortKey=(key==='setupMonth')?'transferDate':'shipDate';
   _mpSortAsc=true;
@@ -157,7 +157,7 @@ function togglePmHideInactive(){
   if(_mpHideInactive){
     _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[],poType:[]};
     _mpSearch='';
-    _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
+    _mpFamSel=[];_mpSubSel=[];
     _mpSortKey='category'; _mpSortAsc=false;
     _mpViewHidden=false;
     renderProjectsTab();
@@ -490,7 +490,7 @@ function mpToggleSub(el){
   renderProjectsBody();
 }
 function mpClearSub(fm){ _mpSubSel=_mpSubSel.filter(function(x){return x.indexOf(fm+'|')!==0;}); renderProjectsBody(); }
-function _mpUpdateSummary(baseRows,shown,famRows){
+function _mpUpdateSummary(baseRows,shown){
   var el=document.getElementById('mpSummary'); if(!el) return;
   var fam={}; baseRows.forEach(function(mp){ var f=_mpFamily(mp); fam[f]=(fam[f]||0)+1; });
   var keys=Object.keys(fam).sort(function(a,b){return fam[b]-fam[a]||a.localeCompare(b,'ko');});
@@ -500,14 +500,6 @@ function _mpUpdateSummary(baseRows,shown,famRows){
     var on=_mpFamSel.indexOf(k)>=0;
     return '<span class="mp-sum-chip'+(on?' on':'')+'" data-fam="'+_esc(k)+'" onclick="mpToggleFam(this)" title="'+(on?'다시 누르면 선택 해제':'눌러서 선택(여러 개 선택 가능)')+'"><i class="mp-lamp"></i>'+_esc(k)+' <b>'+fam[k]+'</b></span>';
   }).join('');
-  // PO 구분 칩 — "진행중 N대 중 정식 PO 전 M대"를 바로 보여주고, 누르면 그 건만 필터한다(다시 누르면 해제)
-  var _pr=famRows||baseRows, _pre=_pr.filter(_mpPoPending), _warn=_pr.filter(function(mp){return !!_mpPoWarn(mp);});
-  if(_pre.length||_mpPoFilter){
-    var nL=_pre.filter(function(mp){return mp.poType!=='선진행';}).length, nP=_pre.length-nL;
-    h+='<span class="mp-sum-sep">PO 구분</span>'
-      +'<span class="mp-sum-chip mp-po-chip'+(_mpPoFilter==='pre'?' on':'')+'" onclick="mpTogglePo(\'pre\')" title="LOI·선진행 상태로 아직 정식 PO를 받지 못한 설비만 보기(다시 누르면 해제)"><i class="mp-lamp mp-lamp-po"></i>정식 PO 전 <b>'+_pre.length+'</b><span class="mp-po-sub">LOI '+nL+' · 선진행 '+nP+'</span></span>'
-      +'<span class="mp-sum-chip mp-po-chip warn'+(_mpPoFilter==='warn'?' on':'')+'" onclick="mpTogglePo(\'warn\')" title="정식 PO 전인데 이관일이 '+_MP_PO_WARN_DAYS+'일 이내이거나 이미 지난 설비만 보기(다시 누르면 해제)">⚠ 이관 '+_MP_PO_WARN_DAYS+'일 이내 <b>'+_warn.length+'</b></span>';
-  }
   // 세부 구분이 있는 제품군(SMTV·LTV)을 골랐으면 아래 줄에 체크박스로 V0~V3 / LTV100~300을 보여준다
   _mpFamSel.forEach(function(fm){
     var subs=_MP_SUBFAM[fm]; if(!subs) return;
@@ -524,13 +516,8 @@ function _mpUpdateSummary(baseRows,shown,famRows){
 function _mpScreenRows(){
   var baseRows=_mpFilteredProjects(true);
   var rows=_mpFamSel.length?baseRows.filter(_mpFamPass):baseRows;
-  if(_mpPoFilter) rows=rows.filter(_mpPoPass);
   return _mpSortRows(rows.slice());
 }
-// PO 구분 칩 필터: 'pre'=정식 PO 전(LOI·선진행), 'warn'=정식 PO 전이면서 이관일 90일 이내(⚠)
-var _mpPoFilter='';
-function _mpPoPass(mp){ return _mpPoFilter==='pre'?_mpPoPending(mp):_mpPoFilter==='warn'?!!_mpPoWarn(mp):true; }
-function mpTogglePo(k){ _mpPoFilter=(_mpPoFilter===k)?'':k; renderProjectsBody(); }
 function renderProjectsBody(){
   var body=document.getElementById('mpBody');
   if(!body)return;
@@ -539,9 +526,7 @@ function renderProjectsBody(){
   var gone=_mpFamSel.filter(function(f){return !baseRows.some(function(mp){return _mpFamily(mp)===f;});});
   if(gone.length){ _mpFamSel=_mpFamSel.filter(function(f){return gone.indexOf(f)<0;}); _mpSubSel=_mpSubSel.filter(function(x){return gone.indexOf(x.split('|')[0])<0;}); }
   var rows=_mpFamSel.length?baseRows.filter(_mpFamPass):baseRows;
-  var _famRows=rows;                       // PO 구분 칩 숫자는 제품군 필터까지만 적용한 목록으로 센다(칩을 눌러도 숫자가 안 바뀌게)
-  if(_mpPoFilter) rows=rows.filter(_mpPoPass);
-  _mpUpdateSummary(baseRows,rows.length,_famRows);
+  _mpUpdateSummary(baseRows,rows.length);
   if(!rows.length){
     body.innerHTML='<div style="padding:30px 10px;text-align:center;color:#707080;font-size:13px">'
       +(_mpViewHidden?'숨긴 프로젝트가 없습니다. 목록에서 프로젝트를 선택하고 "선택 숨기기"를 누르면 여기에 모입니다.':S.masterProjects.length?'해당 조건의 프로젝트가 없습니다.':'등록된 프로젝트가 없습니다. 엑셀 데이터를 가져오거나 새로 등록하세요.')
