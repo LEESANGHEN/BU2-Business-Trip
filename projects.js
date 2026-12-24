@@ -9,7 +9,7 @@
 var _mpSearch='';
 var _mpFamSel=[], _mpSubSel=[];  // _mpFamSel: 제품군 칩으로 고른 제품군들(빈 배열=전체, 여러 개 중복 선택 가능). _mpSubSel: 세부 체크박스 선택('제품군|세부' 형식, 그 제품군에서 하나도 안 골랐으면 세부 전체)
 // 지역/고객사/설비명(프로젝트)/상태/이관월/출하월 필터 — 각각 다중 선택 가능(배열, 빈 배열=전체)
-var _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[]};
+var _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[],poType:[]};
 var _mpSortKey='category';
 var _mpSortAsc=false;
 var _mpHideInactive=true;     // 완료/LOI 접수/PO 대기/PO 발행 상태 숨기고 진행중(그 외 상태·공란)만 보기 — 기본 On
@@ -77,6 +77,8 @@ function renderProjectsTab(){
   html+='<div class="pm-ctrl-sep"></div>';
   html+=_mpMsHtml('shipMonth',t('mpShipMonth'));
   html+='<div class="pm-ctrl-sep"></div>';
+  html+=_mpMsHtml('poType','PO 구분');
+  html+='<div class="pm-ctrl-sep"></div>';
   html+='<div class="pm-ctrl-group">';
   html+='<button class="pm-filter-btn'+(_mpHideInactive?' on':'')+'" id="mpHideInactiveBtn" onclick="togglePmHideInactive()">'+t('mpHideInactive')+'</button>';
   html+='</div>';
@@ -118,7 +120,7 @@ function setMpSearch(v){_mpSearch=v.trim().toLowerCase();renderProjectsBody();}
 // 프로젝트 관리 탭으로 이동한다("전체" 카드는 status를 빈 값으로). 진행중만 보기가 켜져
 // 있으면 완료/PO 대기 등의 상태가 가려져 아무것도 안 보일 수 있어 항상 꺼준다
 function homeGoToProjectsByStatus(status){
-  _mpMS={region:[],customer:[],project:[],location:[],status:status?[status]:[],transferMonth:[],setupMonth:[],shipMonth:[]};
+  _mpMS={region:[],customer:[],project:[],location:[],status:status?[status]:[],transferMonth:[],setupMonth:[],shipMonth:[],poType:[]};
   _mpHideInactive=false;
   _mpSearch='';
   _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
@@ -127,7 +129,7 @@ function homeGoToProjectsByStatus(status){
 }
 // 홈의 지역/고객사/설비명 그래프에서 항목을 누르면 호출 — 다른 필터를 모두 초기화하고 그 값(key: region|customer|project)만 골라 프로젝트 관리로 이동한다
 function homeGoToProjectsBy(key,val){
-  _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[]};
+  _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[],poType:[]};
   _mpMS[key]=[val];
   _mpHideInactive=false;
   _mpSearch='';
@@ -138,7 +140,7 @@ function homeGoToProjectsBy(key,val){
 // 홈 "월별 설비 셋업 수량 / 출하 설비 수" 막대를 더블클릭하면 호출 — 다른 필터를 모두 초기화하고 그 달(key: setupMonth|shipMonth)만 골라
 // 프로젝트 관리로 이동한다. 그래프는 상태와 무관하게 집계하므로 "진행중만 보기"는 끄고, 해당 일정 순으로 정렬해 보여준다
 function homeGoToProjectsByMonth(key,ym){
-  _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[]};
+  _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[],poType:[]};
   _mpMS[key]=[ym];
   _mpHideInactive=false;
   _mpSearch='';
@@ -153,7 +155,7 @@ function togglePmHideInactive(){
   // "진행중만 보기"를 켜는 순간에는 기본 화면으로 되돌린다 — 모든 필터/검색을 전체로 비우고
   // 구분 내림차순으로 정렬한다(끄는 경우는 현재 필터를 그대로 두고 완료 등까지 보여주기만 한다)
   if(_mpHideInactive){
-    _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[]};
+    _mpMS={region:[],customer:[],project:[],location:[],status:[],transferMonth:[],setupMonth:[],shipMonth:[],poType:[]};
     _mpSearch='';
     _mpFamSel=[];_mpSubSel=[];_mpPoFilter='';
     _mpSortKey='category'; _mpSortAsc=false;
@@ -252,8 +254,15 @@ var _MP_MS_DEFS={
     _mpViewList().forEach(function(mp){var m=_mpShipMonth(mp);if(m&&arr.indexOf(m)<0)arr.push(m);});
     arr.sort();
     return arr.map(function(v){return {value:v,label:v};});
+  },
+  poType:function(){
+    // 목록에 실제로 있는 PO 구분만, 정해진 순서로 보여준다(값이 비어 있으면 '(미확인)')
+    var has={};
+    _mpViewList().forEach(function(mp){has[mp.poType||_MP_PO_NONE]=1;});
+    return _MP_PO_TYPES.concat([_MP_PO_NONE]).filter(function(v){return has[v];}).map(function(v){return {value:v,label:v};});
   }
 };
+var _MP_PO_NONE='(미확인)';
 // 이관월/셋업월/출하월은 체크 선택 말고 "년/월 ~ 년/월" 기간으로도 거를 수 있다 (_mpMS[key+'Range']={from,to}, 'YYYY-MM')
 var _MP_RANGE_KEYS={transferMonth:1,setupMonth:1,shipMonth:1};
 function _mpRange(key){ var r=_mpMS[key+'Range']; return (r&&(r.from||r.to))?r:null; }
@@ -413,6 +422,7 @@ function _mpFilteredProjects(skipFam){
     var _rg=_mpSetupRange(mp); // 셋업월 필터 = 이관일 다음날 ~ 셋업 완료일 기간이 그 달과 겹치는지
     if(_mpMS.setupMonth.length&&!(_rg&&_mpMS.setupMonth.some(function(ym){return _mpMonthOverlap(ym,_rg.start,_rg.end);})))return false;
     if(_mpMS.shipMonth.length&&_mpMS.shipMonth.indexOf(_mpShipMonth(mp))<0)return false;
+    if(_mpMS.poType.length&&_mpMS.poType.indexOf(mp.poType||_MP_PO_NONE)<0)return false;
     var rgT=_mpRange('transferMonth'); if(rgT&&!_mpInRange(rgT,_mpTransferMonth(mp)))return false;
     var rgS=_mpRange('setupMonth'); // 셋업 기간이 한 달이라도 겹치면 포함
     if(rgS&&!(_rg&&(!rgS.to||_rg.start.slice(0,7)<=rgS.to)&&(!rgS.from||_rg.end.slice(0,7)>=rgS.from)))return false;
