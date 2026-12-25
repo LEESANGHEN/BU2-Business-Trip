@@ -31,10 +31,36 @@ function _eqPassExcept(u,skipKey){
 function _eqUnitPassFilters(u){ return _eqPassExcept(u,''); }
 // 출하까지 체크된("설비 출하" 칸 완료) 호기 = HQ 설비 셋업 완료 → 기본으로 숨기고, "완료 보기"를 누르면 보인다
 var _eqShowDone=false;
-function _eqShipDone(u){
+function _eqShipCell(u){
   var item=S.equipItems.find(function(i){return i.name==='설비 출하'&&(i.groupName||'')==='본사 셋업';});
-  var c=item&&u.cells?u.cells[item.id]:null;
+  return item&&u.cells?u.cells[item.id]:null;
+}
+function _eqShipDone(u){
+  var c=_eqShipCell(u);
   return !!(c&&!c.na&&(parseFloat(c.percent)||0)>=100);
+}
+/* ── 1주일 에이징 (2026-12-25) ── 3대 지표의 "출하 기준 통과율" 근거.
+   칸 데이터 {agStart, agEnd, percent, doneDate, note}: 종료일 − 시작일이 7일 이상이면 완료 */
+var _EQ_AGING_ID='ei_aging7', _EQ_AGING_DAYS=7, _EQ_AGING_SINCE='2026-12-25';
+function _eqAgingDays(c){ return c&&c.agStart&&c.agEnd?Math.round((pd(c.agEnd)-pd(c.agStart))/86400000):null; }
+function _eqAgingDone(c){ var n=_eqAgingDays(c); return n!==null&&n>=_EQ_AGING_DAYS; }
+// 호기의 칸 읽기. 에이징 칸은 적용일 전에 출하한 호기면 해당 없음(null), 그 밖에 기록이 없으면 빈 칸(미완료)
+function _eqCellOf(u,itemId){
+  var c=(u.cells||{})[itemId];
+  if(itemId!==_EQ_AGING_ID) return c;
+  if(c&&(c.agStart||c.agEnd)) return c;
+  if(_eqShipDone(u)&&(_eqShipCell(u).doneDate||'')<_EQ_AGING_SINCE) return null;
+  return {na:false,planDate:'',percent:0,doneDate:'',note:(c&&c.note)||''};
+}
+function _equipAgingInner(cell){
+  if(!cell) return {done:false,html:'<span class="eq-na" title="에이징 항목 적용(2026-12-25) 전에 출하한 설비">—</span>'};
+  function md(s){ return s?String(s).slice(5).replace('-','.'):''; }
+  var done=_eqAgingDone(cell), n=_eqAgingDays(cell), html='';
+  if(done) html='<div style="font-weight:600;color:#4aaa70">완료 ✓</div><div style="font-size:11px;color:#5a9aee">'+md(cell.agStart)+'~<wbr>'+md(cell.agEnd)+'</div>';
+  else if(n!==null) html='<div style="font-weight:600;color:#e07a3a">미달 ('+n+'일 진행)</div><div style="font-size:11px;color:var(--tx-faint)">'+md(cell.agStart)+'~<wbr>'+md(cell.agEnd)+'</div>';
+  else if(cell.agStart) html='<div style="font-weight:600;color:#e8a020">진행 중</div><div style="font-size:11px;color:var(--tx-faint)">'+md(cell.agStart)+'~</div>';
+  if(cell.note) html+='<span class="eq-note-dot" title="특이사항 있음">●</span>';
+  return {done:done,html:html};
 }
 function _eqUnitShown(u){ return _eqShowDone||!_eqShipDone(u); }   // 완료 숨김 규칙만 적용
 function _eqUnitVisible(u){ return _eqUnitPassFilters(u)&&_eqUnitShown(u); }
@@ -276,7 +302,7 @@ function _groupProgressForUnit(unit,groupName){
   if(!items.length) return 100;
   var total=0,count=0;
   items.forEach(function(item){
-    var cell=(unit.cells||{})[item.id];
+    var cell=_eqCellOf(unit,item.id);
     if(!cell||cell.na) return;
     count++;
     total+=(parseFloat(cell.percent)||0);
@@ -291,13 +317,13 @@ function calcUnitActivePhase(unit){
   for(var idx=0;idx<seq.length;idx++){
     var g=seq[idx];
     var applicable=_equipGroupItems(g).filter(function(item){
-      var c=(unit.cells||{})[item.id];
+      var c=_eqCellOf(unit,item.id);
       return c&&!c.na;
     });
     if(!applicable.length) continue;
     lastApplicable=g;
     var allDone=applicable.every(function(item){
-      return (parseFloat(unit.cells[item.id].percent)||0)>=100;
+      return (parseFloat(_eqCellOf(unit,item.id).percent)||0)>=100;
     });
     if(!allDone) return g;
   }
@@ -325,7 +351,7 @@ function calcUnitProgress(unit){
   if(!items.length) return 0;
   var total=0,count=0;
   items.forEach(function(item){
-    var cell=(unit.cells||{})[item.id];
+    var cell=_eqCellOf(unit,item.id);
     if(!cell||cell.na) return;
     count++;
     total+=(parseFloat(cell.percent)||0);
@@ -539,7 +565,7 @@ function _equipCellNoteAttrs(cell){
 }
 /* ── 셀 HTML ── */
 function renderEquipCell(cell,editMode,unitId,itemId){
-  var r=_equipCellInner(cell);
+  var r=itemId===_EQ_AGING_ID?_equipAgingInner(cell):_equipCellInner(cell);
   var cls='eq-td'+(r.done?' eq-done':'')+(editMode?' editable':'');
   var attrs=_equipCellNoteAttrs(cell);
   if(editMode) attrs+=' onclick="openEquipCellEdit(\''+unitId+'\',\''+itemId+'\')"';
@@ -648,7 +674,7 @@ function _renderEquipUnitHtml(unit,idx,e,msDateItem,scrollItems){
     +(typeof eqrUnitToolsHtml==='function'?eqrUnitToolsHtml(unit):'')+'</td>';
   // 고정 열은 라인·호기 2개뿐(양산시작·메모 열은 제거함)
   scrollItems.forEach(function(item){
-    html+=renderEquipCell((unit.cells||{})[item.id],true,unit.id,item.id);
+    html+=renderEquipCell(_eqCellOf(unit,item.id),true,unit.id,item.id);
   });
   if(e){
     html+='<td class="eq-td" style="white-space:nowrap">'
@@ -846,6 +872,7 @@ function openEquipCellEdit(unitId,itemId){
   var unit=S.equipUnits.find(function(u){return u.id===unitId;});
   var item=S.equipItems.find(function(i){return i.id===itemId;});
   if(!unit||!item) return;
+  if(itemId===_EQ_AGING_ID){ openEquipAgingEdit(unit,item); return; }
   var cell=_migrateEquipCell((unit.cells||{})[itemId]);
 
   mw('<div class="mtit">셀 편집</div>'
@@ -895,6 +922,61 @@ function saveEquipCell(unitId,itemId){
   var cell={na:false,planDate:old.planDate||'',percent:isDone?100:0,doneDate:doneDate,note:note};
   if(!unit.cells) unit.cells={};
   unit.cells[itemId]=cell;
+  unit.cellsMt=Date.now();
+  _touch(unit);
+  saveData();cm();renderEquipGrid();
+}
+
+/* ── 1주일 에이징 칸: 완료 체크 대신 기간을 넣는다 ── */
+function openEquipAgingEdit(unit,item){
+  var c=(unit.cells||{})[item.id]||{}, today=_eqLocalToday();
+  var title=[unit.autoCustomer||'',unit.lineName||'',unit.unitName||''].filter(Boolean).join(' · ');
+  function fld(id,label,val){ return '<div class="fg"><label class="fl">'+label+'</label><input type="date" id="'+id+'" max="'+today+'" value="'+_esc(val||'')+'" oninput="equipAgingPreview()" style="width:100%"></div>'; }
+  mw('<div class="mtit">'+_esc(item.name)+'</div>'
+    +'<div style="font-size:11px;color:#888;margin-bottom:14px">'+_esc(title)+'</div>'
+    +'<div class="mp-grid mp-g2">'+fld('eq_agStart','에이징 시작일',c.agStart)+fld('eq_agEnd','에이징 종료일',c.agEnd)+'</div>'
+    +'<div id="eq_agJudge" style="margin:2px 0 12px;font-weight:700;font-size:13px"></div>'
+    +'<div class="fg"><label class="fl">특이사항 (선택)</label>'
+    +'<textarea id="eq_note" rows="6" style="width:100%;resize:vertical;background:var(--bg-input);color:var(--tx-primary);border:1px solid var(--bd-main);border-radius:4px;padding:6px;font-size:12px">'+_esc(c.note||'')+'</textarea></div>'
+    +'<div class="mfoot"><button class="btn sm" onclick="cm()">취소</button>'
+    +'<button class="btn sm pri" onclick="saveEquipAging(\''+unit.id+'\')">저장</button></div>');
+  equipAgingPreview();
+}
+function equipAgingPreview(){
+  var el=document.getElementById('eq_agJudge'); if(!el) return;
+  var s=document.getElementById('eq_agStart').value, e=document.getElementById('eq_agEnd').value;
+  var n=_eqAgingDays({agStart:s,agEnd:e});
+  el.style.color=n===null?'var(--tx-faint)':(n>=_EQ_AGING_DAYS?'#4aaa70':'#e07a3a');
+  el.textContent=n===null?'종료일 − 시작일이 '+_EQ_AGING_DAYS+'일 이상이면 완료 처리됩니다.':(n>=_EQ_AGING_DAYS?'완료 ('+n+'일 진행)':'미달 ('+n+'일 진행)');
+}
+// 기간이 맞지 않으면 안내 문구, 맞으면 빈 문자열
+function _eqAgingError(s,e,fullCell){
+  var today=_eqLocalToday();
+  if(!s&&!e) return '';
+  if(!s) return '에이징 시작일을 입력해 주세요.';
+  if(e&&e<s) return '에이징 종료일이 시작일보다 빠릅니다.';
+  if(s>today||(e&&e>today)) return '에이징 날짜는 오늘 이후로 입력할 수 없습니다.';
+  if(!fullCell||(parseFloat(fullCell.percent)||0)<100) return 'Full Run Test 완료를 먼저 체크해 주세요.';
+  if(fullCell.doneDate&&s<fullCell.doneDate) return '에이징 시작일은 Full Run Test 완료일('+fullCell.doneDate+') 이후여야 합니다.';
+  return '';
+}
+function _eqFullRunItem(){ return S.equipItems.find(function(i){return i.name==='Full Run Test'&&(i.groupName||'')==='본사 셋업';}); }
+function _eqAgingCell(s,e,note){
+  var done=_eqAgingDone({agStart:s,agEnd:e});
+  return {na:false,planDate:'',percent:done?100:0,doneDate:done?e:'',note:note||'',agStart:s||'',agEnd:e||''};
+}
+function saveEquipAging(unitId){
+  var unit=S.equipUnits.find(function(u){return u.id===unitId;});
+  if(!unit) return;
+  var s=document.getElementById('eq_agStart').value, e=document.getElementById('eq_agEnd').value;
+  var old=(unit.cells||{})[_EQ_AGING_ID]||{}, full=_eqFullRunItem();
+  // 특이사항만 고치는 저장은 날짜 검사를 다시 하지 않는다
+  if(s!==(old.agStart||'')||e!==(old.agEnd||'')){
+    var err=_eqAgingError(s,e,full?(unit.cells||{})[full.id]:null);
+    if(err){ alert(err); return; }
+  }
+  if(!unit.cells) unit.cells={};
+  unit.cells[_EQ_AGING_ID]=_eqAgingCell(s,e,document.getElementById('eq_note').value.trim());
   unit.cellsMt=Date.now();
   _touch(unit);
   saveData();cm();renderEquipGrid();
@@ -1431,7 +1513,12 @@ function execCopyEquipUnit(fromUnitId){
   if(!checked.length){alert('대상 호기를 선택해주세요.');return;}
   checked.forEach(function(el){
     var target=S.equipUnits.find(function(u){return u.id===el.value;});
-    if(target){target.cells=deepCopy(from.cells||{});target.cellsMt=Date.now();_touch(target);}
+    if(target){
+      var keep=(target.cells||{})[_EQ_AGING_ID];                    // 에이징은 호기마다 실제로 돌린 기록이라 복사하지 않는다
+      target.cells=deepCopy(from.cells||{}); delete target.cells[_EQ_AGING_ID];
+      if(keep) target.cells[_EQ_AGING_ID]=keep;
+      target.cellsMt=Date.now();_touch(target);
+    }
   });
   saveData();cm();renderEquipGrid();
 }

@@ -23,6 +23,7 @@ function _eqrItemsFor(unit){
   return _sortedEquipItemsGrouped().filter(function(i){
     if(i.id==='ei21') return false;                 // 양산시작은 화면에서도 쓰지 않는 항목
     if(i.hidden) return false;                      // 화면에서 숨긴 항목은 보고 엑셀에도 넣지 않는다(2026-12-18)
+    if(i.id===_EQ_AGING_ID&&!_eqCellOf(unit,i.id)) return false;   // 에이징 적용 전 출하 설비
     var s=i.siteIds;
     return !s||s.length===0||s.indexOf(unit.siteId)>=0;
   });
@@ -144,7 +145,8 @@ function _eqrAddProgressSheet(wb,unit,sheetName,baseUnit){
   ws.getCell('A7').value='진행률'; _eqrXs(ws.getCell('A7'),{bold:true,bg:_EQR_LOCK});
   ws.mergeCells('B7:E7');
   var doneN=items.filter(function(it){return _eqrDone((unit.cells||{})[it.id]);}).length;
-  ws.getCell('B7').value={formula:'IF(COUNTA(C'+first+':C'+last+')=0,0,COUNTA(C'+first+':C'+last+')/ROWS(C'+first+':C'+last+'))',result:items.length?doneN/items.length:0};
+  ws.getCell('B7').value={formula:'IF(ROWS(D'+first+':D'+last+')=0,0,COUNTIF(D'+first+':D'+last+',"완료")/ROWS(D'+first+':D'+last+'))',result:items.length?doneN/items.length:0};
+  var agIdx=items.map(function(it){return it.id;}).indexOf(_EQ_AGING_ID), agS=last+2, agE=last+3;
   ws.getCell('B7').numFmt='0%'; _eqrXs(ws.getCell('B7'),{bold:true,bg:_EQR_LOCK,h:'left'});
   ws.mergeCells('A8:E8');
   ws.getCell('A8').value='완료일을 입력하면 상태가 「완료」로 바뀌고 진행률이 자동 계산됩니다. 항목 순서·이름은 바꾸지 마세요.';
@@ -172,7 +174,32 @@ function _eqrAddProgressSheet(wb,unit,sheetName,baseUnit){
     row.getCell(6).value=it.id;
     baseUnit.cells[it.id]={d:(ok&&m)?c.doneDate.slice(0,10):'',n:c&&c.note?_eqrCap(c.note):''};
     row.height=Math.max(20,(c&&c.note)?Math.min(15*Math.ceil(String(c.note).length/50),150):20);
+    if(it.id===_EQ_AGING_ID){
+      // 에이징은 표 아래 시작일·종료일로 판정한다 — 이 행의 완료일·상태는 수식
+      var n=_eqAgingDays(c), s='C'+agS, e='C'+agE;
+      dc.value={formula:'IF(AND('+s+'<>"",'+e+'<>""),IF('+e+'-'+s+'>='+_EQ_AGING_DAYS+','+e+',""),"")',result:(ok&&m)?dc.value:''};
+      dc.dataValidation=null; _eqrXs(dc,{bg:_EQR_LOCK,h:'center'});
+      row.getCell(4).value={formula:'IF(C'+r+'<>"","완료",IF(AND('+s+'<>"",'+e+'<>""),"미달 ("&('+e+'-'+s+')&"일 진행)","미완료"))',
+        result:(ok&&m)?'완료':(n===null?'미완료':'미달 ('+n+'일 진행)')};
+      baseUnit.cells[it.id].as=(c&&c.agStart)||''; baseUnit.cells[it.id].ae=(c&&c.agEnd)||'';
+    }
   });
+  if(agIdx>=0){
+    var ac=(unit.cells||{})[_EQ_AGING_ID]||{};
+    [[agS,'에이징 시작일',ac.agStart,'__agStart'],[agE,'에이징 종료일',ac.agEnd,'__agEnd']].forEach(function(p){
+      ws.mergeCells('A'+p[0]+':B'+p[0]);
+      ws.getCell('A'+p[0]).value=p[1]; _eqrXs(ws.getCell('A'+p[0]),{bold:true,bg:_EQR_LOCK});
+      var cell=ws.getCell('C'+p[0]), mm=/^(\d{4})-(\d{2})-(\d{2})/.exec(p[2]||'');
+      if(mm) cell.value=new Date(Date.UTC(+mm[1],+mm[2]-1,+mm[3]));
+      cell.numFmt='yyyy-mm-dd'; _eqrXs(cell,{bg:_EQR_INPUT,h:'center'});
+      cell.dataValidation={type:'date',operator:'greaterThan',formulae:[new Date(Date.UTC(2020,0,1))],allowBlank:true,
+        showErrorMessage:true,errorStyle:'stop',errorTitle:'날짜만 입력',error:'날짜로 입력해 주세요 (예: 2026-12-07).'};
+      ws.getCell('F'+p[0]).value=p[3];
+    });
+    ws.mergeCells('D'+agS+':E'+agE);
+    ws.getCell('D'+agS).value='Full Run Test를 마친 뒤 1주일 에이징 기간을 입력하세요. 종료일 − 시작일이 '+_EQ_AGING_DAYS+'일 이상이면 위 「1주일 에이징」 항목이 완료가 됩니다.';
+    _eqrXs(ws.getCell('D'+agS),{wrap:true,v:'top',fg:'FF6B7280',size:9});
+  }
   ws.addConditionalFormatting({ref:'C'+first+':D'+last,rules:[{type:'expression',priority:1,formulae:['LEN($C'+first+')>0'],
     style:{font:{color:{argb:'FF1B7A43'},bold:true},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FFD9F2E3'}}}}]});
   ws.views=[{state:'frozen',ySplit:_EQR_HEAD_ROW}];
@@ -503,17 +530,21 @@ function _eqrPlanProgress(plan,ws,baseUnit){
   var unit=plan.unit;
   var items=_eqrItemsFor(unit), byId={}, byName={};
   items.forEach(function(it){ byId[it.id]=it; byName[it.name]=it; });
-  var seen={}, bcells=baseUnit.cells||{};
+  var seen={}, bcells=baseUnit.cells||{}, agIn={}, fullIn=null;
+  var fullItem=_eqFullRunItem();
   for(var r=_EQR_HEAD_ROW+1;r<=ws.rowCount;r++){
     var row=ws.getRow(r);
     var id=_eqrCellText(row.getCell(6)).trim(), nm=_eqrCellText(row.getCell(2)).trim();
+    if(id==='__agStart'||id==='__agEnd'){ agIn[id==='__agStart'?'s':'e']=_eqrParseDate(row.getCell(3)); continue; }
     var it=byId[id]||byName[nm];
     if(!it) continue;
     if(seen[it.id]) continue; seen[it.id]=true;
     var b=bcells[it.id]||{d:'',n:''};
     var cur=(unit.cells||{})[it.id], curDone=_eqrDone(cur), curD=curDone?(cur.doneDate||''):'', curN=cur&&cur.note?cur.note:'';
-    var pd=_eqrParseDate(row.getCell(3));
-    if(pd.err){ plan.warnings.push('「'+it.name+'」 완료일 형식 오류('+(pd.raw||'')+') — 이 항목은 건너뜀'); }
+    if(fullItem&&it.id===fullItem.id){ var fd=_eqrParseDate(row.getCell(3)); if(!fd.err&&!fd.blank) fullIn=fd.val; }
+    var pd=it.id===_EQ_AGING_ID?{skip:true}:_eqrParseDate(row.getCell(3));   // 에이징 행의 완료일은 수식
+    if(pd.skip){}
+    else if(pd.err){ plan.warnings.push('「'+it.name+'」 완료일 형식 오류('+(pd.raw||'')+') — 이 항목은 건너뜀'); }
     else {
       var newD=pd.blank?'':pd.val;
       var dateSame=newD?(curDone&&curD===newD):!curDone;   // 사이트 값이 이미 같으면 반영할 것이 없다(같은 파일 재업로드)
@@ -525,6 +556,20 @@ function _eqrPlanProgress(plan,ws,baseUnit){
     if(newN!==_eqrCap(b.n||'')&&newN!==_eqrCap(curN)){
       plan.cellChanges.push({itemId:it.id,name:it.name,kind:'note',from:b.n||'',to:newN,site:curN,siteDiff:_eqrCap(curN)!==_eqrCap(b.n||'')});
     }
+  }
+  // 에이징 기간
+  if(agIn.s&&agIn.e&&byId[_EQ_AGING_ID]){
+    var ag=byId[_EQ_AGING_ID].name;
+    if(agIn.s.err||agIn.e.err){ plan.warnings.push('「'+ag+'」 날짜 형식 오류 — 에이징 기간은 건너뜀'); return; }
+    var ns=agIn.s.blank?'':agIn.s.val, ne=agIn.e.blank?'':agIn.e.val;
+    var bb=bcells[_EQ_AGING_ID]||{}, cc=(unit.cells||{})[_EQ_AGING_ID]||{};
+    if((ns===(bb.as||'')&&ne===(bb.ae||''))||(ns===(cc.agStart||'')&&ne===(cc.agEnd||''))) return;
+    var fc=fullItem?(unit.cells||{})[fullItem.id]:null;
+    if(fullIn&&!_eqrDone(fc)) fc={percent:100,doneDate:fullIn};
+    var err=_eqAgingError(ns,ne,fc);
+    if(err){ plan.warnings.push('「'+ag+'」 '+err+' — 에이징 기간은 건너뜀'); return; }
+    plan.cellChanges.push({itemId:_EQ_AGING_ID,name:ag,kind:'aging',from:{s:bb.as||'',e:bb.ae||''},to:{s:ns,e:ne},
+      siteDiff:(cc.agStart||'')!==(bb.as||'')||(cc.agEnd||'')!==(bb.ae||''),site:(cc.agStart||'')+'~'+(cc.agEnd||'')});
   }
 }
 
@@ -543,6 +588,8 @@ function _eqrShowPreview(){
       p.cellChanges.forEach(function(c){
         var line;
         if(c.kind==='date') line=c.to?('<b>'+_esc(c.name)+'</b>: 완료 처리 '+_eqrFmtD(c.to)+(c.from?' (이전 '+_eqrFmtD(c.from)+')':'')):('<b style="color:#d05050">'+_esc(c.name)+'</b>: <span style="color:#d05050">완료 취소</span> (이전 '+_eqrFmtD(c.from)+')');
+        else if(c.kind==='aging'){ var an=_eqAgingDays({agStart:c.to.s,agEnd:c.to.e});
+          line='<b>'+_esc(c.name)+'</b>: '+_eqrFmtD(c.to.s)+' ~ '+_eqrFmtD(c.to.e)+(an===null?' (진행 중)':(an>=_EQ_AGING_DAYS?' → 완료 ('+an+'일)':' → 미달 ('+an+'일 진행)')); }
         else line='<b>'+_esc(c.name)+'</b> 특이사항: '+(c.to?_esc(c.to.length>60?c.to.slice(0,60)+'…':c.to):'<span style="color:#d05050">(삭제)</span>');
         if(c.siteDiff) line+=' <span style="color:#d09020">※ 내려받은 뒤 사이트에서 값이 바뀌어 있었음(현재 '+(c.kind==='date'?_eqrFmtD(c.site):_esc(String(c.site||'(없음)').slice(0,30)))+') — 엑셀 값으로 덮어씀</span>';
         html+='<li>'+line+'</li>';
@@ -576,7 +623,9 @@ function eqrApplyPlans(){
       if(!unit.cells) unit.cells={};
       var old=_migrateEquipCell(unit.cells[c.itemId]);
       var cell={na:false,planDate:old.planDate||'',percent:old.percent,doneDate:old.doneDate||'',note:old.note||''};
+      if(old.agStart||old.agEnd){ cell.agStart=old.agStart||''; cell.agEnd=old.agEnd||''; }
       if(c.kind==='date'){ cell.percent=c.to?100:0; cell.doneDate=c.to||''; }
+      else if(c.kind==='aging') cell=_eqAgingCell(c.to.s,c.to.e,cell.note);
       else cell.note=c.to;
       unit.cells[c.itemId]=cell; cellN++; any=true;
     });

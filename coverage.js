@@ -265,7 +265,7 @@ function _covHistHtml(events){
 
 function _covInnerHtml(){
   var rows=_covRows(0), tgt=_covTarget(rows);
-  var head='<div class="cov-head cov-main"><h3 class="cov-title">⏱ 설비 이관 6주 보장률</h3><div>'
+  var head='<div class="cov-head cov-main"><h3 class="cov-title">⏱ ① 안정화 기간 확보율 — 설비 이관 6주 보장률</h3><div>'
     +'<button class="home-eng-btn'+(_covAkm?' on':'')+'" onclick="covSetAkm(true)">AKM 포함</button> '
     +'<button class="home-eng-btn'+(!_covAkm?' on':'')+'" onclick="covSetAkm(false)">AKM 제외</button></div></div>'
     +'<p class="home-hint cov-desc">이관일부터 출하일까지 '+COV_NEED+'일(셋업 '+(COV_SETUP/7)+'주 + 검증 '+(COV_VERIFY/7)+'주 + 에이징 '+(COV_AGING/7)+'주) 이상인 설비의 비율 · 27년 3월 이후 출하분 · 프로젝트 관리의 이관일·출하일로 자동 계산</p>';
@@ -285,7 +285,61 @@ function _covInnerHtml(){
     +'</div>';
 }
 function _covSectionHtml(){ return '<section class="cov" id="covSection">'+_covInnerHtml()+'</section>'; }
-function _covRefresh(){ var el=document.getElementById('covSection'); if(el){ _homeHideChartTip(); el.innerHTML=_covInnerHtml(); } }
+function _covRefresh(){
+  var el=document.getElementById('covSection'); if(el){ _homeHideChartTip(); el.innerHTML=_covInnerHtml(); }
+  var k=document.getElementById('kpiSection'); if(k) k.innerHTML=_kpiInnerHtml();
+}
+
+/* ── 3대 품질 지표 (2026-12-25) ──
+   ① 안정화 기간 확보율 = 6주 보장률  ② 출하 기준 통과율 = 1주일 에이징 완료 후 출하(HQ 설비 셋업 진행률)
+   ③ 출하 후 셋업 완료율 = 출하 설비 중 완료(양산 시작) 비율과 출하→양산 시작 평균 일수(프로젝트 관리) */
+function _kpiAgingStats(){
+  var st={n:0,ok:0,excluded:0,waiting:0};
+  (S.equipUnits||[]).forEach(function(u){
+    var c=_eqCellOf(u,_EQ_AGING_ID);
+    if(!_eqShipDone(u)){ if(_eqAgingDone(c)) st.waiting++; return; }
+    if(!c){ st.excluded++; return; }
+    st.n++; if(_eqAgingDone(c)) st.ok++;
+  });
+  return st;
+}
+function _kpiFieldStats(){
+  var today=_homeIsoStr(TODAY), st={n:0,done:0,dated:0,days:0,noShip:0};
+  _mpActive().forEach(function(mp){
+    var done=mp.status==='완료', ship=_mpEffectiveShipDate(mp)||'';
+    if(!done&&mp.status!=='진행중') return;
+    if(!ship){ if(done) st.noShip++; return; }
+    if(ship>today) return;
+    st.n++;
+    if(!done) return;
+    st.done++;
+    if(mp.massProdDate){ st.dated++; st.days+=_covDays(ship,mp.massProdDate); }
+  });
+  return st;
+}
+function _kpiCard(title,ok,n,count,desc,sub){
+  return '<div class="home-card kpi-card"><p class="home-card-h">'+title+'</p>'
+    +'<div class="kpi-val">'+(n?_covPct(ok,n)+'<small>%</small>':'—')+'</div>'
+    +'<div class="kpi-count">'+count+'</div><p class="kpi-desc">'+desc+'</p><p class="kpi-sub">'+sub+'</p></div>';
+}
+function _kpiInnerHtml(){
+  var cv=_covStats(_covTarget(_covRows(0))), ag=_kpiAgingStats(), fd=_kpiFieldStats();
+  return '<h3 class="cov-title">📌 3대 품질 지표</h3><div class="kpi-row">'
+    +_kpiCard('① 안정화 기간 확보율',cv.ok,cv.n,
+      '확보 <b>'+cv.ok+'</b> / 대상 '+cv.n+'대 · 목표 '+COV_TARGET.ok+'%',
+      '이관일→출하일 '+COV_NEED+'일 이상 확보한 설비 (27년 3월 이후 출하분)'+(_covAkm?'':' · AKM 제외'),
+      '프로젝트 관리의 이관일·출하일로 계산')
+    +_kpiCard('② 출하 기준 통과율',ag.ok,ag.n,
+      ag.n?'통과 <b>'+ag.ok+'</b> / 출하 '+ag.n+'대':'판정할 출하 설비가 아직 없습니다',
+      '1주일 에이징('+_EQ_AGING_DAYS+'일 이상)을 완료하고 출하한 설비 · HQ 설비 셋업 진행률의 「설비 출하」 체크 기준',
+      '에이징 완료·출하 대기 '+ag.waiting+'대 · 적용('+_covMd(_EQ_AGING_SINCE)+') 전 출하 '+ag.excluded+'대 제외')
+    +_kpiCard('③ 출하 후 셋업 완료율',fd.done,fd.n,
+      '완료 <b>'+fd.done+'</b> / 출하 '+fd.n+'대 · 셋업 기간 '+(fd.dated?'평균 <b>'+Math.round(fd.days/fd.dated*10)/10+'</b>일':'—'),
+      '출하일이 지난 설비 중 완료(양산 시작) 비율 · 셋업 기간 = 출하일→양산 시작일',
+      '양산 시작일 입력 '+fd.dated+'대 (완료 '+fd.done+'대 중)'+(fd.noShip?' · 출하일 없는 완료 '+fd.noShip+'대 제외':''))
+    +'</div>';
+}
+function _kpiHtml(){ return '<section class="cov" id="kpiSection">'+_kpiInnerHtml()+'</section>'; }
 function covSetAkm(on){ _covAkm=on; try{localStorage.setItem('bu2_covAkm',on?'1':'0');}catch(e){} _covRefresh(); }
 function covToggleShortPre(){ _covShortPre=!_covShortPre; _covRefresh(); }
 function covSetHistAll(v){ _covHistAll=v; _covRefresh(); }

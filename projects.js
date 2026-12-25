@@ -859,9 +859,11 @@ function _mpFormHtml(mp){
     +'</div>';
   html+='<div class="mp-hint">ERP 수주리스트(수주유형·비고의 LOI/선진행 문구)로 확인한 계약 확정도입니다. 정식 PO 전(LOI·선진행)인데 이관일이 90일 이내이면 목록에 ⚠가 표시됩니다. 다른 호기로 받은 PO를 이 호기로 갈음해 출하하면 PO 구분은 "정식 PO"로 두고 "대체 출하 시 수주 근거 호기" 칸에 그 호기를 적으세요(목록에 ↔호기 대체 출하로 표시됩니다).</div>';
   html+=sec('일정');
-  html+='<div class="mp-grid mp-g3">'
+  html+='<div class="mp-grid mp-g4">'
     +dateFld('mp_transferDate','이관일',effT)+dateFld('mp_setupDone','셋업 완료일',ie?mp.setupDone:'')+dateFld('mp_shipDate','출하일',effS)
+    +dateFld('mp_massProdDate','양산 시작일',ie?mp.massProdDate:'')
     +'</div>';
+  html+='<div class="mp-hint">양산 시작일은 출하 후(셋업(Field))에 입력합니다 — 저장하면 상태가 자동으로 <b>완료</b>가 되고, 지우면 진행중으로 돌아갑니다.</div>';
   html+='<div class="mp-hint">셋업 기간은 따로 입력하지 않습니다 — 이관일 다음날부터 셋업 완료일까지가 셋업 기간으로 계산됩니다(대시보드·월별 집계·셋업월 필터·HQ 셋업 간트). 셋업 완료일의 기본값은 출하일 2일 전이며, 출하일을 바꾸면(직접 고치지 않은 경우) 자동으로 따라갑니다.</div>';
   if(ie) html+=_covModalHtml(mp);
   if(ie){
@@ -996,7 +998,7 @@ function _mpReadForm(){
     prodUnit:v('mp_prodUnit'), customerUnit:v('mp_customerUnit'), serial:v('mp_serial'),
     setupManager:v('mp_setupManager'), setupLocation:v('mp_setupLocation'),
     tripManager:v('mp_tripManager'), setupDone:v('mp_setupDone'),    transferDate:v('mp_transferDate'), shipDate:v('mp_shipDate'),
-    status:v('mp_status'),
+    status:v('mp_status'), massProdDate:v('mp_massProdDate'),
     poType:v('mp_poType'), poFrom:v('mp_poType')==='정식 PO'?v('mp_poFrom'):'', poSO:v('mp_poSO'), poRef:v('mp_poRef'), poDate:v('mp_poDate'), poConvDate:v('mp_poConvDate'), poAsOf:v('mp_poAsOf')
   };
 }
@@ -1025,15 +1027,15 @@ function _mpRenderTabKeepScroll(){
 /* ── 일정 변경 이력 ── mp.dateHist = [{t:바꾼 시각(ms), k:'transfer'|'ship'|'setupDone', from, to, why}]
    값은 화면에 적용되는 날짜(변경 이관일·고객 요청 출하일 우선) 기준. 코드나 스크립트로 일정을 바꿀 때도
    바꾸기 전에 _mpDateSnap(mp), 바꾼 뒤 _mpLogDates(mp,스냅샷,사유)를 부르면 같은 이력에 남는다 */
-var _MP_HIST_LABEL={transfer:'이관일',ship:'출하일',setupDone:'셋업 완료일'};
+var _MP_HIST_LABEL={transfer:'이관일',ship:'출하일',setupDone:'셋업 완료일',massProd:'양산 시작일'};
 function _mpDateSnap(mp){
-  return {transfer:_mpEffectiveTransferDate(mp)||'',ship:_mpEffectiveShipDate(mp)||'',setupDone:mp.setupDone||''};
+  return {transfer:_mpEffectiveTransferDate(mp)||'',ship:_mpEffectiveShipDate(mp)||'',setupDone:mp.setupDone||'',massProd:mp.massProdDate||''};
 }
 function _mpLogDates(mp,before,why){
   var after=_mpDateSnap(mp), now=Date.now(), add=[];
   Object.keys(_MP_HIST_LABEL).forEach(function(k){
     if(before[k]===after[k]) return;
-    if(k==='setupDone'&&!before[k]) return; // 처음 채워지는 셋업 완료일(대개 자동 입력)은 변경이 아니다
+    if((k==='setupDone'||k==='massProd')&&!before[k]) return; // 처음 채워지는 셋업 완료일(대개 자동 입력)은 변경이 아니다
     var h={t:now,k:k,from:before[k],to:after[k]}; if(why) h.why=why;
     add.push(h);
   });
@@ -1059,9 +1061,23 @@ function _mpHistHtml(mp){
   if((mp.dateHist||[]).some(function(h){return h.d;})) rows.push('<div class="mp-hint">회의록·공지에서 옮긴 기록의 날짜는 그 출처의 날짜입니다. "시점 미상"은 현재 등록값으로 언제 바뀌었는지 확인되지 않은 것입니다.</div>');
   return rows.length?'<div class="mp-hist">'+rows.join('')+'</div>':'<div class="mp-fileempty">아직 기록된 변경이 없습니다.</div>';
 }
+/* 양산 시작일: 출하한 설비에 넣으면 상태를 '완료'로, 지우면 '진행중'으로. 날짜가 맞지 않으면 false */
+function _mpApplyMassProd(f,prev){
+  var d=f.massProdDate, today=_homeIsoStr(TODAY), ship=f.shipDate;
+  if(d){
+    if(d!==prev){
+      if(d>today){ alert('양산 시작일은 오늘 이후로 입력할 수 없습니다.'); return false; }
+      if(f.status!=='완료'&&(!ship||ship>today)){ alert('양산 시작일은 출하한(셋업(Field)) 설비에 입력해 주세요.'); return false; }
+      if(ship&&d<ship){ alert('양산 시작일이 출하일('+ship+')보다 빠릅니다.'); return false; }
+    }
+    f.status='완료';
+  } else if(prev&&f.status==='완료') f.status='진행중';
+  return true;
+}
 function saveAddMasterProject(){
   var f=_mpReadForm();
   if(!f.customer){alert('고객사를 입력해주세요.');return;}
+  if(!_mpApplyMassProd(f,'')) return;
   var mp={transferDateOverride:'',customerReqShipDate:''};
   _mpAssignDates(mp,f);
   _touch(mp);
@@ -1074,6 +1090,7 @@ function saveEditMasterProject(id){
   if(!mp)return;
   var f=_mpReadForm();
   if(!f.customer){alert('고객사를 입력해주세요.');return;}
+  if(!_mpApplyMassProd(f,mp.massProdDate||'')) return;
   var before=_mpDateSnap(mp), whyEl=document.getElementById('mp_dateWhy');
   _mpAssignDates(mp,f);
   _mpLogDates(mp,before,whyEl?whyEl.value.trim():'');

@@ -229,10 +229,11 @@ function _buildEquipSetupSheet(wb){
     var firstL=L(c1), lastL=L(cN);
     var done=0;
     var itemVals=items.map(function(it){
-      var c=(u.cells||{})[it.id];
-      var ok=!!(c&&!c.na&&(parseFloat(c.percent)||0)>=100);
+      var c=_eqCellOf(u,it.id);
+      var na=it.id===_EQ_AGING_ID&&!c;                  // 에이징 적용 전 출하 설비
+      var ok=na||!!(c&&!c.na&&(parseFloat(c.percent)||0)>=100);
       if(ok) done++;
-      return {ok:ok,c:c};
+      return {ok:ok,c:c,na:na};
     });
     var pct=N?done/N:0;
     // 이관·출하 표시값(수식 결과 미리보기용)
@@ -263,8 +264,14 @@ function _buildEquipSetupSheet(wb){
     // 항목 칸: 완료일(날짜). 특이사항은 셀 메모로 붙인다
     items.forEach(function(it,j){
       var cell=row.getCell(c1+j), v=itemVals[j];
-      if(v.ok){ var d=toDate(v.c.doneDate); cell.value=d||'완료'; if(d) cell.numFmt='yy.mm.dd'; }
-      if(v.c&&v.c.note) cell.note=String(v.c.note);
+      if(v.na) cell.value='해당 없음';
+      else if(v.ok){ var d=toDate(v.c.doneDate); cell.value=d||'완료'; if(d) cell.numFmt='yy.mm.dd'; }
+      var memo=(v.c&&v.c.note)?String(v.c.note):'';
+      if(it.id===_EQ_AGING_ID&&v.c&&v.c.agStart){
+        var n=_eqAgingDays(v.c);
+        memo='에이징 '+sd(v.c.agStart)+'~'+sd(v.c.agEnd)+(n===null?' (진행 중)':' ('+n+'일'+(v.ok?'':', 미달')+')')+(memo?'\n'+memo:'');
+      }
+      if(memo) cell.note=memo;
       _xStyle(cell,{bg:bg,fg:'#c8c8d4',align:'center'});
       cell.dataValidation={type:'date',operator:'greaterThan',formulae:[new Date(Date.UTC(2020,0,1))],allowBlank:true,
         showInputMessage:true,promptTitle:'완료일',prompt:'날짜를 입력하면 완료, 비우면 미완료입니다. (예: 2026-11-09)',
@@ -288,7 +295,7 @@ function _buildEquipSetupSheet(wb){
   // 필터 + 하단 요약(필터를 걸면 보이는 행 기준으로 재계산)
   ws.autoFilter={from:{row:1,column:1},to:{row:1,column:cN}};
   var sRow=last+2;
-  var avg=0; units.forEach(function(u){ var d=0; items.forEach(function(it){ var c=(u.cells||{})[it.id]; if(c&&!c.na&&(parseFloat(c.percent)||0)>=100) d++; }); avg+=N?d/N:0; });
+  var avg=0; units.forEach(function(u){ var d=0; items.forEach(function(it){ var c=_eqCellOf(u,it.id); if((it.id===_EQ_AGING_ID&&!c)||(c&&!c.na&&(parseFloat(c.percent)||0)>=100)) d++; }); avg+=N?d/N:0; });
   avg=units.length?avg/units.length:0;
   var lab1=ws.getCell(sRow,3), val1=ws.getCell(sRow,5), lab2=ws.getCell(sRow+1,3), val2=ws.getCell(sRow+1,5), lab3=ws.getCell(sRow+2,3), val3=ws.getCell(sRow+2,5);
   lab1.value='표시 호기 수'; val1.value={formula:'SUBTOTAL(103,C2:C'+last+')',result:units.length};

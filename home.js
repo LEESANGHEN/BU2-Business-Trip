@@ -429,6 +429,7 @@ function renderHomeTab(){
   html+='<div class="home-grid2">'+_homeMonthlyChartCardHtml(t('homeShipChartTitle'),'homeChartHint','#5a9aee',_homeMonthlyShipData(),'shipMonth')
     +_homeMonthlyChartCardHtml(t('homeSetupChartTitle'),'homeChartHint','#4aaa70',_homeMonthlySetupData(),'setupMonth')+'</div>';
   // 설비 이관 6주 보장률(coverage.js) — 알람·타일·차트·미달 설비·변동 이력
+  html+=_kpiHtml();
   html+=_covSectionHtml();
   html+='<div class="home-grid3">'+_homeHighlightCardHtml()+_homeUpcomingCardHtml('transfer')+_homeUpcomingCardHtml('ship')+'</div>';
   html+='<div class="home-grid2">'+_homeRecentCardHtml()+_homeQuickActionsCardHtml()+'</div>';
