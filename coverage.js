@@ -36,8 +36,11 @@ function _covAddDays(iso,n){ var d=pd(iso); d.setDate(d.getDate()+n); return _ho
 function _covEndOf(iso){ return new Date(iso+'T23:59:59').getTime(); }
 function _covMd(iso){ return iso?iso.slice(2).replace(/-/g,'.'):'-'; }
 function _covPct(a,b){ return b?Math.round(a/b*1000)/10:0; }
+function _covM3(){ return _kpiScope==='m3'; }
+var COV_BEFORE='27년 3월 전';
+function _covPeriods(){ return _covM3()?COV_PERIODS:[{k:COV_BEFORE}].concat(COV_PERIODS); }
 function _covPeriodOf(ship){
-  if(ship<COV_START) return null;
+  if(ship<COV_START) return _covM3()?null:COV_BEFORE;
   var k=null; COV_PERIODS.forEach(function(p){ if(ship>=p.from) k=p.k; });
   return k;
 }
@@ -53,14 +56,14 @@ function _covAt(mp,k,T,cur){
 function _covRows(T){
   var out=[], baseEnd=_covEndOf(COV_BASE);
   _mpActive().forEach(function(mp){
-    if(!_covInScope(mp)) return;
+    if(mp.status==='완료'||!_covInScope(mp)) return;
     var t=_mpEffectiveTransferDate(mp)||'', s=_mpEffectiveShipDate(mp)||'';
     if(T){
       var made=_homeCreatedAt(mp);
       if(made&&made>T&&made>baseEnd) return;
       t=_covAt(mp,'transfer',T,t); s=_covAt(mp,'ship',T,s);
     }
-    if(!s||s<COV_PRE_START||!t) return;
+    if(!s||!t||(_covM3()&&s<COV_PRE_START)) return;
     var gap=_covDays(t,s), sd=_covSetupDays(mp.projectName);
     out.push({mp:mp,t:t,s:s,gap:gap,g:gap-COV_NEED,bsm:sd===null?null:gap-(sd+COV_AGING),req:_covAddDays(s,-COV_NEED),period:_covPeriodOf(s)});
   });
@@ -82,7 +85,7 @@ function _covStatsAt(iso){ return _covStats(_covTarget(_covRows(iso>=_homeIsoStr
 function _covEvents(){
   var out=[], baseEnd=_covEndOf(COV_BASE);
   _mpActive().forEach(function(mp){
-    if(!_covInScope(mp)) return;
+    if(mp.status==='완료'||!_covInScope(mp)) return;
     var groups={};
     (mp.dateHist||[]).forEach(function(h){ if(h.k==='transfer'||h.k==='ship') (groups[h.t]=groups[h.t]||[]).push(h); });
     var curT=_mpEffectiveTransferDate(mp)||'', curS=_mpEffectiveShipDate(mp)||'';
@@ -90,14 +93,14 @@ function _covEvents(){
       var T=Number(key), list=groups[key];
       var bt=_covAt(mp,'transfer',T-1,curT), bs=_covAt(mp,'ship',T-1,curS), at=_covAt(mp,'transfer',T,curT), as=_covAt(mp,'ship',T,curS);
       list.forEach(function(h){ if(h.k==='transfer'){bt=h.from||bt; at=h.to||at;} else {bs=h.from||bs; as=h.to||as;} });
-      if(!bt||!bs||!at||!as||(bs<COV_START&&as<COV_START)) return;
+      if(!bt||!bs||!at||!as||(_covM3()&&bs<COV_START&&as<COV_START)) return;
       var gb=_covDays(bt,bs)-COV_NEED, ga=_covDays(at,as)-COV_NEED;
       if(gb===ga) return;
       var kind=(gb>=0&&ga<0)?'new':(gb<0&&ga>=0)?'rec':(ga<gb?'worse':'better');
       out.push({t:T,u:list.some(function(h){return h.u;}),mp:mp,list:list,gb:gb,ga:ga,kind:kind});
     });
     var made=_homeCreatedAt(mp);
-    if(made&&made>baseEnd&&curT&&curS>=COV_START&&_covDays(curT,curS)<COV_NEED)
+    if(made&&made>baseEnd&&curT&&curS&&(!_covM3()||curS>=COV_START)&&_covDays(curT,curS)<COV_NEED)
       out.push({t:made,u:false,mp:mp,list:[],gb:null,ga:_covDays(curT,curS)-COV_NEED,kind:'add'});
   });
   // 시점을 아는 것부터 최신순, '시점 미상'은 뒤에
@@ -112,8 +115,8 @@ function _covTipAttr(tip){ return ' data-tip="'+_homeEscAttr(tip)+'" onmouseente
 /* ── 알람 ── */
 function _covAlarmsHtml(st,rows,events){
   var list=[], todayISO=_homeIsoStr(TODAY), since=TODAY.getTime()-COV_RECENT_DAYS*86400000;
-  if(st.pOk<COV_TARGET.ok) list.push(['bad','6주 보장률 '+st.pOk+'% — 목표 '+COV_TARGET.ok+'%에 '+Math.round((COV_TARGET.ok-st.pOk)*10)/10+'%p 부족']);
-  if(st.pA<COV_TARGET.a) list.push(['warn','이관이 2주 밀리면 '+st.pA+'% — 목표 '+COV_TARGET.a+'% 미만']);
+  if(_covM3()&&st.pOk<COV_TARGET.ok) list.push(['bad','6주 보장률 '+st.pOk+'% — 목표 '+COV_TARGET.ok+'%에 '+Math.round((COV_TARGET.ok-st.pOk)*10)/10+'%p 부족']);
+  if(_covM3()&&st.pA<COV_TARGET.a) list.push(['warn','이관이 2주 밀리면 '+st.pA+'% — 목표 '+COV_TARGET.a+'% 미만']);
   var recent=events.filter(function(e){return !e.u&&e.t>=since;});
   var names=function(arr){
     var seen={}, n=[]; arr.forEach(function(e){ if(!seen[e.mp.id]){seen[e.mp.id]=1; n.push(e.mp);} });
@@ -128,9 +131,9 @@ function _covAlarmsHtml(st,rows,events){
   var short=rows.filter(function(r){return r.g<0&&r.s>=todayISO;}).sort(function(a,b){return a.req<b.req?-1:1;});
   var line=function(r){return _covName(r.mp)+' (필요 이관 '+_covMd(r.req)+', '+(-r.g)+'일 부족)';};
   var passed=short.filter(function(r){return r.req<todayISO;}), due=short.filter(function(r){return r.req>=todayISO&&_covDays(todayISO,r.req)<=COV_DUE_DAYS;});
-  if(passed.length) list.push(['warn','필요 이관일이 이미 지난 미달 설비 '+passed.length+'대 (27년 1~2월 적용 전 포함) — 이관·출하일 협의 필요',passed.map(line).join('\n')]);
+  if(passed.length) list.push(['warn','필요 이관일이 이미 지난 미달 설비 '+passed.length+'대'+(_covM3()?' (27년 1~2월 적용 전 포함)':'')+' — 이관·출하일 협의 필요',passed.map(line).join('\n')]);
   if(due.length) list.push(['warn','필요 이관일이 '+(COV_DUE_DAYS/7)+'주 안에 오는 미달 설비 '+due.length+'대 — 가장 빠른 날 '+_covMd(due[0].req),due.map(line).join('\n')]);
-  if(!list.length) list.push(['good','알람 없음 — 목표를 달성 중입니다']);
+  if(!list.length) list.push(['good',_covM3()?'알람 없음 — 목표를 달성 중입니다':'알람 없음']);
   var icon={bad:'🔴',warn:'🟡',good:'🟢'};
   return '<div class="cov-alarms">'+list.map(function(a){
     return '<div class="cov-alarm '+a[0]+'"'+(a[2]?_covTipAttr(a[2])+' data-tip-big':'')+'><span aria-hidden="true">'+icon[a[0]]+'</span><span>'+_esc(a[1])+(a[2]?' <i>ⓘ</i>':'')+'</span></div>';
@@ -151,7 +154,7 @@ function _covTilesHtml(st,rows){
   var byModel='<p class="cov-basis">기종별 필요 일수 (BSM 셋업 실적 + 에이징 '+COV_AGING+'일) — QPM 96일 · 590·580·VRS·HL·LTV 79일 · 500S 70일 · 640HX 62일 · NBGA·NTV·CTV·BTV 54일'
     +' <small>(590·LTV·640·QPM·NTV는 자기 실적, 나머지는 유사 기종 값)</small></p>';
   return row('6주 기준 ('+COV_NEED+'일)',
-      tile('현재 일정',st.pOk,st.ok,st.n,COV_TARGET.ok)+tile('이관 2주 지연 대비',st.pA,st.a,st.n,COV_TARGET.a)+tile('이관 4주 지연 대비',st.pB,st.b,st.n,0))
+      tile('현재 일정',st.pOk,st.ok,st.n,_covM3()?COV_TARGET.ok:0)+tile('이관 2주 지연 대비',st.pA,st.a,st.n,_covM3()?COV_TARGET.a:0)+tile('이관 4주 지연 대비',st.pB,st.b,st.n,0))
     +row('BSM 셋업 실적 기준 (평균 '+avg+'일)',
       tile('현재 일정',st.pBsm,st.bok,st.bn,0)+tile('이관 2주 지연 대비',st.pBsmA,st.bda,st.bn,0)+tile('이관 4주 지연 대비',st.pBsmB,st.bdb,st.bn,0))+byModel;
 }
@@ -163,7 +166,7 @@ function _covLegendHtml(){
 
 /* ── 출하 시기별 막대 + 표 ── */
 function _covPeriodData(rows){
-  return COV_PERIODS.map(function(p){ return {k:p.k,st:_covStats(rows.filter(function(r){return r.period===p.k;}))}; });
+  return _covPeriods().map(function(p){ return {k:p.k,st:_covStats(rows.filter(function(r){return r.period===p.k;}))}; });
 }
 function _covBarHtml(data){
   var W=560,H=210,L=34,R=6,T=16,B=24,ih=H-T-B,gw=(W-L-R)/data.length,bw=Math.min(24,(gw-18)/3);
@@ -187,7 +190,7 @@ function _covPeriodTableHtml(data,total,pre){
   var cell=function(n,p,cnt){ return '<td>'+(cnt?'<b class="'+(p<80?'bad':p<95?'warn':'good')+'">'+p+'%</b> <small>'+n+'</small>':'-')+'</td>'; };
   var tr=function(k,st,cls){ return '<tr class="'+(cls||'')+'"><td>'+k+'</td><td>'+st.n+'</td>'+cell(st.ok,st.pOk,st.n)+cell(st.a,st.pA,st.n)+cell(st.b,st.pB,st.n)+cell(st.bok,st.pBsm,st.bn)+'</tr>'; };
   return '<div class="cov-scroll"><table class="cov-t"><thead><tr><th>출하 시기</th><th>대수</th><th>6주 확보</th><th>2주 지연</th><th>4주 지연</th><th>BSM 기준</th></tr></thead><tbody>'
-    +data.map(function(d){return tr(d.k,d.st);}).join('')+tr('합계',total,'sum')+tr('27년 1~2월 (적용 전)',pre,'pre')+'</tbody></table></div>';
+    +data.map(function(d){return tr(d.k,d.st);}).join('')+tr('합계',total,'sum')+(pre?tr('27년 1~2월 (적용 전)',pre,'pre'):'')+'</tbody></table></div>';
 }
 
 /* ── 추이 ── */
@@ -207,7 +210,7 @@ function _covTrendHtml(data){
   var y=function(v){return T+ih*(1-(v-lo)/(100-lo));};
   var svg='';
   for(var v=lo;v<=100;v+=20) svg+='<line class="cov-grid" x1="'+L+'" x2="'+(L+iw)+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text class="cov-axis" x="'+(L-6)+'" y="'+(y(v)+3)+'" text-anchor="end">'+v+'%</text>';
-  svg+='<line class="cov-target" x1="'+L+'" x2="'+(L+iw)+'" y1="'+y(COV_TARGET.ok)+'" y2="'+y(COV_TARGET.ok)+'"/><text class="cov-axis" x="'+(L+4)+'" y="'+(y(COV_TARGET.ok)+12)+'">목표 '+COV_TARGET.ok+'%</text>';
+  if(_covM3()) svg+='<line class="cov-target" x1="'+L+'" x2="'+(L+iw)+'" y1="'+y(COV_TARGET.ok)+'" y2="'+y(COV_TARGET.ok)+'"/><text class="cov-axis" x="'+(L+4)+'" y="'+(y(COV_TARGET.ok)+12)+'">목표 '+COV_TARGET.ok+'%</text>';
   var lastM='';
   data.forEach(function(p){ var m=p.d.slice(0,7); if(m!==lastM){ lastM=m; var tx=x(p.d); if(tx<L+iw-14) svg+='<text class="cov-axis" x="'+tx+'" y="'+(H-7)+'">'+Number(m.slice(5))+'월</text>'; } });
   var ends=[];
@@ -239,8 +242,8 @@ function _covShortHtml(rows){
     return '<tr class="cov-click"'+_covOpenAttr(r.mp)+'><td>'+_covMd(r.req)+' '+dd+'</td><td class="cov-ell">'+_esc(_covName(r.mp))+'</td><td>'+_covMd(r.t)+' → '+_covMd(r.s)+'</td><td><b class="bad">'+r.g+'일</b></td></tr>';
   }).join(''):'<tr><td colspan="4" class="home-empty">미달 설비가 없습니다.</td></tr>';
   return '<div class="cov-head"><p class="home-card-h">6주 미달 설비 '+list.length+'대</p>'
-    +'<button class="home-eng-btn'+(_covShortPre?' on':'')+'" onclick="covToggleShortPre()">27년 1~2월 포함</button></div>'
-    +'<p class="home-hint">필요 이관일(출하일 − '+COV_NEED+'일)이 빠른 순. 누르면 프로젝트가 열립니다.</p>'
+    +(_covM3()?'<button class="home-eng-btn'+(_covShortPre?' on':'')+'" onclick="covToggleShortPre()">27년 1~2월 포함</button>':'')+'</div>'
+    +'<p class="home-hint">필요 이관일(출하일 − '+COV_NEED+'일)이 빠른 순 · 출하일이 지난 설비는 제외. 누르면 프로젝트가 열립니다.</p>'
     +'<div class="cov-scroll tall"><table class="cov-t"><thead><tr><th>필요 이관일</th><th>설비</th><th>이관 → 출하</th><th>부족</th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
 
@@ -268,9 +271,9 @@ function _covInnerHtml(){
   var head='<div class="cov-head cov-main"><h3 class="cov-title">⏱ ① 안정화 기간 확보율 — 설비 이관 6주 보장률</h3><div>'
     +'<button class="home-eng-btn'+(_covAkm?' on':'')+'" onclick="covSetAkm(true)">AKM 포함</button> '
     +'<button class="home-eng-btn'+(!_covAkm?' on':'')+'" onclick="covSetAkm(false)">AKM 제외</button></div></div>'
-    +'<p class="home-hint cov-desc">이관일부터 출하일까지 '+COV_NEED+'일(셋업 '+(COV_SETUP/7)+'주 + 검증 '+(COV_VERIFY/7)+'주 + 에이징 '+(COV_AGING/7)+'주) 이상인 설비의 비율 · 27년 3월 이후 출하분 · 프로젝트 관리의 이관일·출하일로 자동 계산</p>';
+    +'<p class="home-hint cov-desc">이관일부터 출하일까지 '+COV_NEED+'일(셋업 '+(COV_SETUP/7)+'주 + 검증 '+(COV_VERIFY/7)+'주 + 에이징 '+(COV_AGING/7)+'주) 이상인 설비의 비율 · '+(_covM3()?'27년 3월 이후 출하분':'출하 시기 전체')+' · 완료 설비 제외 · 프로젝트 관리의 이관일·출하일로 자동 계산</p>';
   if(!tgt.length) return head+'<div class="home-empty">집계할 프로젝트가 없습니다.</div>';
-  var st=_covStats(tgt), events=_covEvents(), pdata=_covPeriodData(tgt), pre=_covStats(rows.filter(function(r){return !r.period;}));
+  var st=_covStats(tgt), events=_covEvents(), pdata=_covPeriodData(tgt), pre=_covM3()?_covStats(rows.filter(function(r){return !r.period;})):null;
   return head
     // 넓은 화면: 알람은 왼쪽, 수치는 오른쪽 (좁으면 위아래)
     +'<div class="cov-top">'+_covAlarmsHtml(st,rows,events)+'<div class="cov-nums">'+_covTilesHtml(st,tgt)+'</div></div>'
@@ -300,20 +303,9 @@ var _kpiScope='all';
 try{ if(localStorage.getItem('bu2_kpiScope')==='m3') _kpiScope='m3'; }catch(e){}
 function kpiSetScope(v){
   _kpiScope=v; try{localStorage.setItem('bu2_kpiScope',v);}catch(e){}
-  var k=document.getElementById('kpiSection'); if(k) k.innerHTML=_kpiInnerHtml();
+  _covRefresh();
 }
 function _kpiShipInScope(mp){ return _kpiScope!=='m3'||(_mpEffectiveShipDate(mp)||'')>=COV_START; }
-// ① 완료 설비를 뺀 설비 중 이관일→출하일 COV_NEED일 이상
-function _kpiGuarantee(){
-  var st={n:0,ok:0};
-  _mpActive().forEach(function(mp){
-    if(mp.status==='완료'||!_covInScope(mp)||!_kpiShipInScope(mp)) return;
-    var t=_mpEffectiveTransferDate(mp), s=_mpEffectiveShipDate(mp);
-    if(!t||!s) return;
-    st.n++; if(_covDays(t,s)>=COV_NEED) st.ok++;
-  });
-  return st;
-}
 function _kpiCohort(){
   var st={list:[],hq:0,field:0,oldDone:0};
   _mpActive().forEach(function(mp){
@@ -354,7 +346,7 @@ function _kpiCard(title,ok,n,count,desc,sub){
 }
 function _kpiInnerHtml(){
   var m3=_kpiScope==='m3';
-  var cv=_kpiGuarantee(), co=_kpiCohort(), ag=_kpiAgingStats(co), fd=_kpiFieldStats(co);
+  var cv=_covStats(_covTarget(_covRows(0))), co=_kpiCohort(), ag=_kpiAgingStats(co), fd=_kpiFieldStats(co);
   var planned=m3?_mpActive().filter(function(mp){ return mp.status!=='완료'&&_kpiShipInScope(mp); }).length:0;
   var scope=m3?'3월 이후 출하 예정 '+planned+'대 중 셋업 진입 '+ag.n+'대'
     :'출하 전 셋업 '+co.hq+'대 · 출하 후 셋업 '+co.field+'대 · 기존 완료 '+co.oldDone+'대 제외';
