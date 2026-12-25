@@ -1208,6 +1208,15 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .mp-filebtns{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .mp-filestat{font-size:11px;color:var(--tx-muted)}
 .mp-hint{font-size:10px;color:var(--tx-muted);margin:6px 0 2px;line-height:1.5}
+.mp-hist{display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto;margin-top:6px}
+.mp-hist-item,.mp-hist-first{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:12px;background:var(--bg-deep);border:1px solid var(--bd-main);border-radius:6px;padding:4px 8px}
+.mp-hist-first{color:var(--tx-muted)}
+.mp-hist-at{font-size:10px;color:var(--tx-muted);font-variant-numeric:tabular-nums}
+.mp-hist-k{font-weight:700}
+.mp-hist-diff{font-size:10px}
+.mp-hist-diff.late{color:#e0972e}
+.mp-hist-diff.early{color:#4a9eda}
+.mp-hist-why{font-size:11px;color:var(--tx-muted)}
 .mp-adv{margin:10px 0 2px;border:1px solid var(--bd-subtle);border-radius:6px;padding:6px 10px}
 .mp-adv summary{cursor:pointer;font-size:11px;font-weight:600;color:var(--tx-second)}
 .mp-adv summary span{font-weight:400;color:var(--tx-muted)}

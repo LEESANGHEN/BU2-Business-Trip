@@ -863,6 +863,11 @@ function _mpFormHtml(mp){
     +dateFld('mp_transferDate','이관일',effT)+dateFld('mp_setupDone','셋업 완료일',ie?mp.setupDone:'')+dateFld('mp_shipDate','출하일',effS)
     +'</div>';
   html+='<div class="mp-hint">셋업 기간은 따로 입력하지 않습니다 — 이관일 다음날부터 셋업 완료일까지가 셋업 기간으로 계산됩니다(대시보드·월별 집계·셋업월 필터·HQ 셋업 간트). 셋업 완료일의 기본값은 출하일 2일 전이며, 출하일을 바꾸면(직접 고치지 않은 경우) 자동으로 따라갑니다.</div>';
+  if(ie){
+    html+=sec('일정 변경 이력');
+    html+=txt('mp_dateWhy','이번 변경 사유 (선택 — 날짜를 바꿔 저장할 때 이력에 함께 남습니다)','',' placeholder="예: 고객사 요청으로 출하 연기"');
+    html+=_mpHistHtml(mp);
+  }
   html+=sec('셋업 · 출장');
   html+='<div class="mp-grid mp-g3">'
     +txt('mp_setupLocation','셋업 장소',v('setupLocation'))+txt('mp_setupManager','HQ 셋업 담당',v('setupManager'))+txt('mp_tripManager','Field 셋업 담당',v('tripManager'))
@@ -1014,6 +1019,41 @@ function _mpAssignDates(mp,f){
 function _mpRenderTabKeepScroll(){
   renderProjectsTab();
 }
+/* ── 일정 변경 이력 ── mp.dateHist = [{t:바꾼 시각(ms), k:'transfer'|'ship'|'setupDone', from, to, why}]
+   값은 화면에 적용되는 날짜(변경 이관일·고객 요청 출하일 우선) 기준. 코드나 스크립트로 일정을 바꿀 때도
+   바꾸기 전에 _mpDateSnap(mp), 바꾼 뒤 _mpLogDates(mp,스냅샷,사유)를 부르면 같은 이력에 남는다 */
+var _MP_HIST_LABEL={transfer:'이관일',ship:'출하일',setupDone:'셋업 완료일'};
+function _mpDateSnap(mp){
+  return {transfer:_mpEffectiveTransferDate(mp)||'',ship:_mpEffectiveShipDate(mp)||'',setupDone:mp.setupDone||''};
+}
+function _mpLogDates(mp,before,why){
+  var after=_mpDateSnap(mp), now=Date.now(), add=[];
+  Object.keys(_MP_HIST_LABEL).forEach(function(k){
+    if(before[k]===after[k]) return;
+    if(k==='setupDone'&&!before[k]) return; // 처음 채워지는 셋업 완료일(대개 자동 입력)은 변경이 아니다
+    var h={t:now,k:k,from:before[k],to:after[k]}; if(why) h.why=why;
+    add.push(h);
+  });
+  if(add.length) mp.dateHist=(mp.dateHist||[]).concat(add);
+}
+function _mpHistHtml(mp){
+  var rows=[];
+  // 이력 기록을 시작하기 전에 바뀐 값: 최초값 칸이 따로 남아 있는 경우만 알 수 있다
+  [['이관일',mp.transferDate,mp.transferDateOverride],['출하일',mp.shipDate,mp.customerReqShipDate]].forEach(function(x){
+    if(x[1]&&x[2]&&x[1]!==x[2]) rows.push('<div class="mp-hist-first">최초 '+x[0]+' <b>'+_esc(x[1])+'</b> → 변경 '+x[0]+' <b>'+_esc(x[2])+'</b></div>');
+  });
+  var list=(mp.dateHist||[]).slice().sort(function(a,b){return b.t-a.t;});
+  var p=function(n){return (n<10?'0':'')+n;};
+  list.forEach(function(h){
+    var d=new Date(h.t), at=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+    var diff='';
+    if(h.from&&h.to){ var n=Math.round((pd(h.to)-pd(h.from))/86400000); diff='<span class="mp-hist-diff'+(n>0?' late':' early')+'">'+(n>0?'+'+n+'일 연기':(-n)+'일 당김')+'</span>'; }
+    rows.push('<div class="mp-hist-item"><span class="mp-hist-at">'+at+'</span><span class="mp-hist-k">'+(_MP_HIST_LABEL[h.k]||_esc(h.k))+'</span>'
+      +'<span class="mp-hist-v">'+_esc(h.from||'미정')+' → <b>'+_esc(h.to||'미정')+'</b></span>'+diff
+      +(h.why?'<span class="mp-hist-why">'+_esc(h.why)+'</span>':'')+'</div>');
+  });
+  return rows.length?'<div class="mp-hist">'+rows.join('')+'</div>':'<div class="mp-fileempty">아직 기록된 변경이 없습니다.</div>';
+}
 function saveAddMasterProject(){
   var f=_mpReadForm();
   if(!f.customer){alert('고객사를 입력해주세요.');return;}
@@ -1029,7 +1069,9 @@ function saveEditMasterProject(id){
   if(!mp)return;
   var f=_mpReadForm();
   if(!f.customer){alert('고객사를 입력해주세요.');return;}
+  var before=_mpDateSnap(mp), whyEl=document.getElementById('mp_dateWhy');
   _mpAssignDates(mp,f);
+  _mpLogDates(mp,before,whyEl?whyEl.value.trim():'');
   _touch(mp);
   saveData();cm();_mpRenderTabKeepScroll();
 }
