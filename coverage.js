@@ -330,10 +330,10 @@ function _kpiAgingStats(co){
   return st;
 }
 function _kpiFieldStats(co){
-  var st={n:co.list.length,done:0,days:0,dn:0};
+  var st={n:0,done:0,days:0,dn:0};   // 대상 = 출하한 설비(출하 후 셋업 중 + 양산 시작). 출하 전 셋업은 출하한 뒤에 들어온다
   co.list.forEach(function(mp){
-    if(!mp.massProdDate) return;
-    st.done++;
+    if(!mp.massProdDate){ if(_mpEffectiveStatus(mp)==='셋업(Field)') st.n++; return; }
+    st.n++; st.done++;
     var ship=_mpEffectiveShipDate(mp);
     if(ship){ st.dn++; st.days+=_covDays(ship,mp.massProdDate); }
   });
@@ -364,9 +364,10 @@ function _kpiInnerHtml(){
       '셋업 중인 설비(출하 전·후) 중 1주일 에이징('+_EQ_AGING_DAYS+'일 이상)을 완료한 비율 · HQ 설비 셋업 진행률의 「1주일 에이징」 칸 기준',
       scope+(ag.noUnit?' · HQ 진행률에 호기가 없는 '+ag.noUnit+'대 포함':''))
     +_kpiCard('③ 출하 후 셋업 완료율',fd.done,fd.n,
-      fd.n?'양산 시작 <b>'+fd.done+'</b> / 대상 '+fd.n+'대 · 셋업 기간 '+(fd.dn?'평균 <b>'+Math.round(fd.days/fd.dn*10)/10+'</b>일':'—'):none,
-      '셋업 중인 설비와 양산을 시작한 설비 중 양산 시작 비율 · 셋업 기간 = 출하일→양산 시작일',
-      scope)
+      fd.n?'양산 시작 <b>'+fd.done+'</b> / 대상 '+fd.n+'대 · 셋업 기간 '+(fd.dn?'평균 <b>'+Math.round(fd.days/fd.dn*10)/10+'</b>일':'—'):'출하한 설비가 아직 없습니다',
+      '출하한 설비 중 양산을 시작한 비율 · 셋업 기간 = 출하일→양산 시작일',
+      m3?'3월 이후 출하 예정 '+planned+'대 중 출하 '+fd.n+'대'
+        :'출하 후 셋업 중 '+co.field+'대 · 양산 시작 '+fd.done+'대 · 기존 완료 '+co.oldDone+'대 제외 · 출하 전 셋업 '+co.hq+'대는 출하한 뒤 포함')
     +'</div>';
 }
 function _kpiHtml(){ return '<section class="cov" id="kpiSection">'+_kpiInnerHtml()+'</section>'; }
