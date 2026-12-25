@@ -62,7 +62,22 @@ function _equipAgingInner(cell){
   if(cell.note) html+='<span class="eq-note-dot" title="특이사항 있음">●</span>';
   return {done:done,html:html};
 }
-function _eqUnitShown(u){ return _eqShowDone||!_eqShipDone(u); }   // 완료 숨김 규칙만 적용
+/* 이관일이 뒤로 밀려 아직 이관 전인 연동 행은 숨긴다(지우지 않음) — 자동 행 생성과 같은 "이관일 2일 전"부터 다시 보인다.
+   입력한 내용(완료·날짜·특이사항·메모·일일보고)이 있는 행은 작업이 가려지지 않도록 계속 보여준다 */
+function _eqHasInput(u){
+  if(String(u.memo||'').trim()||(u.dailyReports||[]).length) return true;
+  return Object.keys(u.cells||{}).some(function(k){
+    var c=u.cells[k];
+    return !!(c&&!c.na&&((parseFloat(c.percent)||0)>0||c.planDate||c.doneDate||c.note||c.agStart));
+  });
+}
+function _eqNotYet(u){
+  if(!u.mpId) return false;
+  var mp=(S.masterProjects||[]).find(function(m){return m.id===u.mpId;}); if(!mp) return false;
+  var t=_mpEffectiveTransferDate(mp);
+  return !!t&&_addDaysStr(t,-_EQ_AUTO_LEAD_DAYS)>_eqLocalToday()&&!_eqHasInput(u);
+}
+function _eqUnitShown(u){ return !_eqNotYet(u)&&(_eqShowDone||!_eqShipDone(u)); }   // 이관 전 숨김 + 완료 숨김 규칙
 function _eqUnitVisible(u){ return _eqUnitPassFilters(u)&&_eqUnitShown(u); }
 function _eqVisibleUnits(){ return S.equipUnits.filter(_eqUnitVisible); }
 function toggleEquipDone(){ _eqShowDone=!_eqShowDone; renderEquipTab(); }
@@ -419,7 +434,8 @@ function _eqOptCount(key,value){
 }
 function _eqUpdateCount(){
   var el=document.getElementById('eqCount');
-  if(el) el.innerHTML='총 <b>'+S.equipUnits.filter(_eqUnitVisible).length+'</b>호기'+(_eqAnyFilter()?' <span style="color:var(--tx-faint)">(전체 '+S.equipUnits.filter(_eqUnitShown).length+'호기 중)</span>':'');
+  var nY=S.equipUnits.filter(_eqNotYet).length;
+  if(el) el.innerHTML='총 <b>'+S.equipUnits.filter(_eqUnitVisible).length+'</b>호기'+(_eqAnyFilter()?' <span style="color:var(--tx-faint)">(전체 '+S.equipUnits.filter(_eqUnitShown).length+'호기 중)</span>':'')+(nY?' <span style="color:var(--tx-faint)" title="이관일이 3일 이상 남은 호기는 숨깁니다. 이관일 2일 전부터 다시 보입니다">· 이관 전 '+nY+'호기 숨김</span>':'');
 }
 // 칩을 누르면 그 값이 켜지고(램프 점등), 다시 누르면 꺼진다. 여러 개를 동시에 켤 수 있다
 function eqChipToggle(el){

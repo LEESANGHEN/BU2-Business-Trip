@@ -312,6 +312,7 @@ function _eqrBuildAndSave(units){
 function eqrOpenPicker(preId){
   var groups=[], gmap={};
   S.equipUnits.forEach(function(u){
+    if(_eqNotYet(u)&&u.id!==preId) return;   // 이관 전 호기는 목록에서 제외
     var g=(u.autoCustomer||(_eqSite(u.siteId)||{}).name||'(고객사 없음)')+' · '+(u.lineName||'(설비명 없음)');
     if(!gmap[g]){ gmap[g]={name:g,units:[]}; groups.push(gmap[g]); }
     gmap[g].units.push(u);
