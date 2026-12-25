@@ -303,17 +303,22 @@ function _kpiAgingStats(){
   });
   return st;
 }
+/* ③의 대상 = 지금 셋업 중인 설비(출하 전 셋업(HQ) · 출하 후 셋업(Field)) + 양산 시작일을 넣은 설비.
+   양산 시작일 없이 이미 '완료'인 프로젝트는 대상에서 뺀다 (2026-12-25 사용자 결정) */
 function _kpiFieldStats(){
-  var today=_homeIsoStr(TODAY), st={n:0,done:0,dated:0,days:0,noShip:0};
+  var st={n:0,done:0,days:0,dn:0,hq:0,field:0,oldDone:0};
   _mpActive().forEach(function(mp){
-    var done=mp.status==='완료', ship=_mpEffectiveShipDate(mp)||'';
-    if(!done&&mp.status!=='진행중') return;
-    if(!ship){ if(done) st.noShip++; return; }
-    if(ship>today) return;
-    st.n++;
-    if(!done) return;
-    st.done++;
-    if(mp.massProdDate){ st.dated++; st.days+=_covDays(ship,mp.massProdDate); }
+    if(mp.status!=='완료'&&mp.status!=='진행중') return;
+    if(mp.massProdDate){
+      st.n++; st.done++;
+      var ship=_mpEffectiveShipDate(mp);
+      if(ship){ st.dn++; st.days+=_covDays(ship,mp.massProdDate); }
+      return;
+    }
+    if(mp.status==='완료'){ st.oldDone++; return; }
+    var e=_mpEffectiveStatus(mp);
+    if(e==='셋업(HQ)'){ st.n++; st.hq++; }
+    else if(e==='셋업(Field)'){ st.n++; st.field++; }
   });
   return st;
 }
@@ -334,9 +339,9 @@ function _kpiInnerHtml(){
       '1주일 에이징('+_EQ_AGING_DAYS+'일 이상)을 완료하고 출하한 설비 · HQ 설비 셋업 진행률의 「설비 출하」 체크 기준',
       '에이징 완료·출하 대기 '+ag.waiting+'대 · 적용('+_covMd(_EQ_AGING_SINCE)+') 전 출하 '+ag.excluded+'대 제외')
     +_kpiCard('③ 출하 후 셋업 완료율',fd.done,fd.n,
-      '완료 <b>'+fd.done+'</b> / 출하 '+fd.n+'대 · 셋업 기간 '+(fd.dated?'평균 <b>'+Math.round(fd.days/fd.dated*10)/10+'</b>일':'—'),
-      '출하일이 지난 설비 중 완료(양산 시작) 비율 · 셋업 기간 = 출하일→양산 시작일',
-      '양산 시작일 입력 '+fd.dated+'대 (완료 '+fd.done+'대 중)'+(fd.noShip?' · 출하일 없는 완료 '+fd.noShip+'대 제외':''))
+      '양산 시작 <b>'+fd.done+'</b> / 대상 '+fd.n+'대 · 셋업 기간 '+(fd.dn?'평균 <b>'+Math.round(fd.days/fd.dn*10)/10+'</b>일':'—'),
+      '셋업 중인 설비와 양산을 시작한 설비 중 양산 시작 비율 · 셋업 기간 = 출하일→양산 시작일',
+      '출하 전 셋업 '+fd.hq+'대 · 출하 후 셋업 '+fd.field+'대 · 기존 완료 '+fd.oldDone+'대 제외')
     +'</div>';
 }
 function _kpiHtml(){ return '<section class="cov" id="kpiSection">'+_kpiInnerHtml()+'</section>'; }
