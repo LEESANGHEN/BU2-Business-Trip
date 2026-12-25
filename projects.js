@@ -1045,13 +1045,15 @@ function _mpHistHtml(mp){
   var list=(mp.dateHist||[]).slice().sort(function(a,b){return b.t-a.t;});
   var p=function(n){return (n<10?'0':'')+n;};
   list.forEach(function(h){
-    var d=new Date(h.t), at=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+    // h.d: 회의록·공지 등에서 옮겨 적은 기록(날짜만 안다)
+    var d=new Date(h.t), at=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+(h.d?'':' '+p(d.getHours())+':'+p(d.getMinutes()));
     var diff='';
     if(h.from&&h.to){ var n=Math.round((pd(h.to)-pd(h.from))/86400000); diff='<span class="mp-hist-diff'+(n>0?' late':' early')+'">'+(n>0?'+'+n+'일 연기':(-n)+'일 당김')+'</span>'; }
     rows.push('<div class="mp-hist-item"><span class="mp-hist-at">'+at+'</span><span class="mp-hist-k">'+(_MP_HIST_LABEL[h.k]||_esc(h.k))+'</span>'
       +'<span class="mp-hist-v">'+_esc(h.from||'미정')+' → <b>'+_esc(h.to||'미정')+'</b></span>'+diff
       +(h.why?'<span class="mp-hist-why">'+_esc(h.why)+'</span>':'')+'</div>');
   });
+  if((mp.dateHist||[]).some(function(h){return h.d;})) rows.push('<div class="mp-hint">회의록·공지에서 옮긴 기록은 출처별 값이라, 마지막 줄이 현재 등록된 날짜와 다를 수 있습니다.</div>');
   return rows.length?'<div class="mp-hist">'+rows.join('')+'</div>':'<div class="mp-fileempty">아직 기록된 변경이 없습니다.</div>';
 }
 function saveAddMasterProject(){
