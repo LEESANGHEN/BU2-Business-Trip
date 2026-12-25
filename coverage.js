@@ -272,8 +272,8 @@ function _covInnerHtml(){
   if(!tgt.length) return head+'<div class="home-empty">집계할 프로젝트가 없습니다.</div>';
   var st=_covStats(tgt), events=_covEvents(), pdata=_covPeriodData(tgt), pre=_covStats(rows.filter(function(r){return !r.period;}));
   return head
-    +_covAlarmsHtml(st,rows,events)
-    +_covTilesHtml(st,tgt)
+    // 넓은 화면: 알람은 왼쪽, 수치는 오른쪽 (좁으면 위아래)
+    +'<div class="cov-top">'+_covAlarmsHtml(st,rows,events)+'<div class="cov-nums">'+_covTilesHtml(st,tgt)+'</div></div>'
     +'<div class="home-grid2">'
       +'<div class="home-card"><p class="home-card-h">출하 시기별 보장률</p>'+_covLegendHtml()+_covBarHtml(pdata)+_covPeriodTableHtml(pdata,st,pre)+'</div>'
       +'<div class="home-card"><p class="home-card-h">보장률 추이 (주 단위)</p>'+_covLegendHtml()+_covTrendHtml(_covTrendData())

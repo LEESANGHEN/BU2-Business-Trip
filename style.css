@@ -1306,6 +1306,11 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .cov-alarm.bad{border-left-color:var(--cov-bad)}
 .cov-alarm.warn{border-left-color:var(--cov-warn)}
 .cov-alarm i{font-style:normal;color:var(--tx-faint)}
+.cov-top{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;margin-bottom:14px;align-items:stretch}
+.cov-top .cov-alarms{margin-bottom:0}
+.cov-top .cov-alarm{flex:1;align-items:center}
+.cov-nums .cov-basis{margin-bottom:0}
+@media (max-width:1300px){.cov-top{grid-template-columns:minmax(0,1fr)}}
 .cov-tiles-h{font-size:12px;font-weight:700;color:var(--tx-second);margin:0 0 6px}
 .cov-basis{font-size:11px;color:var(--tx-muted);margin:-4px 0 14px}
 .cov-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
