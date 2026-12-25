@@ -133,7 +133,7 @@ function _covAlarmsHtml(st,rows,events){
   if(!list.length) list.push(['good','알람 없음 — 목표를 달성 중입니다']);
   var icon={bad:'🔴',warn:'🟡',good:'🟢'};
   return '<div class="cov-alarms">'+list.map(function(a){
-    return '<div class="cov-alarm '+a[0]+'"'+(a[2]?_covTipAttr(a[2]):'')+'><span aria-hidden="true">'+icon[a[0]]+'</span><span>'+_esc(a[1])+(a[2]?' <i>ⓘ</i>':'')+'</span></div>';
+    return '<div class="cov-alarm '+a[0]+'"'+(a[2]?_covTipAttr(a[2])+' data-tip-big':'')+'><span aria-hidden="true">'+icon[a[0]]+'</span><span>'+_esc(a[1])+(a[2]?' <i>ⓘ</i>':'')+'</span></div>';
   }).join('')+'</div>';
 }
 

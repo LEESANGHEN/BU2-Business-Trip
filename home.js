@@ -329,12 +329,14 @@ function _homeShowChartTip(el){
   if(!tt){ tt=document.createElement('div'); tt.id='home-chart-tt'; tt.className='home-chart-tt'; }
   if(tt.parentNode!==wrap) wrap.appendChild(tt);
   tt.textContent=tip;
+  tt.classList.toggle('big',el.hasAttribute('data-tip-big'));   // 알람 목록처럼 긴 것은 크게
+  tt.style.left='0px';
   tt.style.display='block';
   tt._forEl=el;
   var barRect=el.getBoundingClientRect(), wrapRect=wrap.getBoundingClientRect();
   var top=(barRect.bottom-wrapRect.top)+wrap.scrollTop+6;
   var left=(barRect.left-wrapRect.left)+wrap.scrollLeft;
-  var maxLeft=wrap.scrollLeft+wrap.clientWidth-280-8;
+  var maxLeft=wrap.scrollLeft+wrap.clientWidth-(tt.offsetWidth||280)-8;
   tt.style.top=top+'px';
   tt.style.left=Math.max(wrap.scrollLeft+8,Math.min(left,maxLeft))+'px';
 }
