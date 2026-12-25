@@ -91,6 +91,7 @@ function _buildProjectsSheet(wb){
     {label:_xColLbl('colSetupDone2','셋업 완료'),w:11,align:'center'},
     {label:_xColLbl('colShipDay','출하일'),w:11,align:'center'},
     {label:_xColLbl('colTransferToShip','이관→출하'),w:11,align:'center'},
+    {label:_xColLbl('colMassProd','양산 시작일'),w:11,align:'center'},
     {label:_xColLbl('colFieldSetupMgr','Field 셋업 담당'),w:16,align:'left'},
     {label:_xColLbl('mpStatus',t('mpStatus')),w:13,align:'center'}
   ];
@@ -140,6 +141,7 @@ function _buildProjectsSheet(wb){
       _mpFd(mp.setupDone)||'-',
       _mpFd(_mpEffectiveShipDate(mp))||'-',
       days==null?'-':days+'일',
+      _mpFd(mp.massProdDate)||'-',
       mp.tripManager||'-',
       stEff?tStatus(stEff):''
     ];
@@ -151,7 +153,7 @@ function _buildProjectsSheet(wb){
       // 구분·상태는 화면의 색 배지와 같은 색으로 표시
       if(i===0) _xBadgeOpts(o,_MP_CATEGORY_BADGE_STYLE[cat]);
       if(i===1&&mp.poType) _xBadgeOpts(o,_MP_PO_BADGE_STYLE[mp.poType]);
-      if(i===12) _xBadgeOpts(o,_MP_STATUS_BADGE_STYLE[stEff]);
+      if(i===13) _xBadgeOpts(o,_MP_STATUS_BADGE_STYLE[stEff]);
       _xStyle(cell,o);
     });
     row.height=17;

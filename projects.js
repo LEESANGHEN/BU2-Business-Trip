@@ -546,6 +546,7 @@ function _mpSortRows(rows){
     // 상태는 화면에 보이는 값(_mpEffectiveStatus: 생산중/셋업 등)을 홈 대시보드 카드와 같은 순서로 비교한다.
     // 저장값(mp.status)은 대부분 "진행중" 하나라 그대로 비교하면 정렬이 안 된다
     else if(k==='setupDone'){ v=String(a.setupDone||'9999').localeCompare(String(b.setupDone||'9999')); }
+    else if(k==='massProdDate'){ v=String(a.massProdDate||'9999').localeCompare(String(b.massProdDate||'9999')); }
     else if(k==='daysToShip'){ var da=_mpDaysToShip(a), db=_mpDaysToShip(b); v=(da==null?99999:da)-(db==null?99999:db); }
     else if(k==='status') v=_mpStatusRank(a)-_mpStatusRank(b);
     else if(k==='poType'){ var ra=_MP_PO_RANK[a.poType], rb=_MP_PO_RANK[b.poType]; v=(ra==null?9:ra)-(rb==null?9:rb); }   // 정식 PO 전(LOI)이 먼저, 미확인은 맨 뒤
@@ -637,6 +638,7 @@ function renderProjectsTable(rows){
   html+=thS('setupDone','colSetupDone2','셋업 완료','셋업 완료일 — 기본값은 출하일 2일 전이며, 수정 창에서 직접 바꿀 수 있습니다');
   html+=thS('shipDate','colShipDay','출하일');
   html+=thS('daysToShip','colTransferToShip','이관→출하','이관일부터 출하일까지 일수');
+  html+=thS('massProdDate','colMassProd','양산 시작일','출하한 설비의 양산 시작일 — 입력하면 상태가 완료가 되고, 지우면 진행중으로 돌아갑니다');
   // Field 셋업 담당 열은 화면에서 숨기고 수정 창(모달)에서만 기록한다 (2026-12-01 사용자 지시)
   html+=thS('status','colStatusHdr',t('mpStatus'));
   html+='</tr></thead><tbody>';
@@ -776,13 +778,78 @@ function renderProjectRow(mp){
     +'<td class="mp-ell mp-c-proj" title="'+_esc(mp.projectName||'')+'">'+_esc(mp.projectName||'')+'</td>'
     +'<td>'+serialCell+'</td>'
     +'<td>'+_esc(unitLbl)+'</td>'
-    +'<td>'+transferLbl+'</td>'
+    +_mpDateCell(mp,'transfer',transferLbl)
     +'<td class="mp-ell mp-c-loc" title="'+_esc(mp.setupLocation||'')+'">'+_esc(mp.setupLocation||'-')+'</td>'
-    +'<td>'+doneLbl+'</td>'
-    +'<td>'+shipLbl+'</td>'
+    +_mpDateCell(mp,'setupDone',doneLbl)
+    +_mpDateCell(mp,'ship',shipLbl)
     +'<td>'+(days==null?'-':days+'일')+'</td>'
+    +_mpDateCell(mp,'massProd',_mpFd(mp.massProdDate)||'-')
     +'<td>'+_mpStatusBadge(_mpEffectiveStatus(mp))+'</td>'
     +'</tr>';
+}
+
+/* ── 목록의 날짜 칸 직접 수정 ── 칸을 누르면 입력칸이 열리고, 저장은 수정 창과 같은 규칙(_mpAssignDates·변경 이력·양산 시작일)을 쓴다 */
+var _MP_CELL_LABEL={transfer:'이관일',setupDone:'셋업 완료일',ship:'출하일',massProd:'양산 시작일'};
+function _mpCellValue(mp,key){
+  if(key==='transfer') return _mpEffectiveTransferDate(mp)||'';
+  if(key==='ship') return _mpEffectiveShipDate(mp)||'';
+  if(key==='setupDone') return mp.setupDone||'';
+  return mp.massProdDate||'';
+}
+function _mpDateCell(mp,key,label){
+  return '<td class="mp-date-cell" onclick="mpCellEdit(this,\''+mp.id+'\',\''+key+'\')" title="눌러서 '+_MP_CELL_LABEL[key]+' 수정">'+label+'</td>';
+}
+function mpCellEdit(td,id,key){
+  if(td.querySelector('input')) return;
+  var mp=S.masterProjects.find(function(m){return m.id===id;}); if(!mp) return;
+  var old=td.innerHTML, done=false;
+  var inp=document.createElement('input'); inp.type='date'; inp.value=_mpCellValue(mp,key);
+  inp.setAttribute('aria-label',_MP_CELL_LABEL[key]);
+  td.innerHTML=''; td.classList.add('editing'); td.appendChild(inp);
+  function close(){
+    if(done) return; done=true;
+    document.removeEventListener('mousedown',outside,true);
+    if(td.isConnected){ td.innerHTML=old; td.classList.remove('editing'); }
+  }
+  // 바깥을 누르면 닫는다. 입력한 값의 change가 먼저 처리되도록 한 박자 늦춘다
+  function outside(e){ if(!td.contains(e.target)) setTimeout(close,0); }
+  inp.addEventListener('change',function(){
+    if(done) return;
+    var v=inp.value;
+    if(v===_mpCellValue(mp,key)){ close(); return; }
+    done=true;
+    document.removeEventListener('mousedown',outside,true);
+    if(!mpSaveCellDate(id,key,v)){ td.innerHTML=old; td.classList.remove('editing'); }
+  });
+  td.addEventListener('keydown',function onKey(e){
+    if(e.key!=='Escape'&&e.key!=='Enter') return;
+    td.removeEventListener('keydown',onKey);
+    if(e.key==='Escape') close(); else setTimeout(close,0);   // Enter: change 처리 뒤 남아 있으면 닫기
+  });
+  document.addEventListener('mousedown',outside,true);
+  // dateinput.js가 직접 입력칸으로 바꾼 뒤 포커스
+  setTimeout(function(){ var t=td.querySelector('input.dt-txt'); if(t){ t.focus(); t.select(); } },0);
+}
+// 저장했으면 true. 양산 시작일 조건에 맞지 않으면 false(값은 그대로)
+function mpSaveCellDate(id,key,v){
+  var mp=S.masterProjects.find(function(m){return m.id===id;}); if(!mp) return false;
+  var f={transferDate:_mpEffectiveTransferDate(mp)||'',shipDate:_mpEffectiveShipDate(mp)||'',
+    setupDone:mp.setupDone||'',massProdDate:mp.massProdDate||'',status:mp.status||''};
+  if(key==='transfer') f.transferDate=v;
+  else if(key==='ship'){
+    // 셋업 완료일을 직접 고친 적이 없으면(비었거나 출하일 2일 전) 출하일을 따라간다 — 수정 창과 같은 동작
+    if(v&&(!f.setupDone||(f.shipDate&&f.setupDone===_addDaysStr(f.shipDate,-2)))) f.setupDone=_addDaysStr(v,-2);
+    f.shipDate=v;
+  }
+  else if(key==='setupDone') f.setupDone=v;
+  else f.massProdDate=v;
+  if(!_mpApplyMassProd(f,mp.massProdDate||'')) return false;
+  var before=_mpDateSnap(mp);
+  _mpAssignDates(mp,f);
+  _mpLogDates(mp,before,'');
+  _touch(mp);
+  saveData();_mpRenderTabKeepScroll();
+  return true;
 }
 
 /* ── 지역 입력: 기존 국가 목록 + 직접 입력 ── */

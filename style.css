@@ -1362,3 +1362,11 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .kpi-desc{margin:4px 0 0;font-size:12px;color:var(--tx-dim)}
 .kpi-sub{margin:0;font-size:11px;color:var(--tx-faint)}
 @media (max-width:900px){.kpi-row{grid-template-columns:1fr}}
+
+/* 프로젝트 목록 날짜 칸 직접 수정 */
+.mp-t td.mp-date-cell{cursor:pointer}
+.mp-t td.mp-date-cell:hover{box-shadow:inset 0 0 0 1px #3a7ac0;color:#5a9aee}
+.mp-t td.mp-date-cell.editing{box-shadow:none;padding:3px 2px}
+.mp-t td.mp-date-cell .dt-wrap{width:124px}
+.mp-t td.mp-date-cell input.dt-txt{font-size:12px;padding:3px 4px;background:var(--bg-input);color:var(--tx-primary);border:1px solid var(--bd-main);border-radius:5px}
+.mp-t td.mp-date-cell .dt-btn{width:24px}
