@@ -421,6 +421,8 @@ function renderHomeTab(){
   var html='';
   html+=_homeGreetingHtml();
   html+=_homeStatRowHtml();
+  // 설비 이관 6주 보장률(coverage.js) — 알람·타일·차트·미달 설비·변동 이력
+  html+=_covSectionHtml();
   // 상태 카드 바로 아래: 프로젝트 현황 도넛 3개(지역/고객사/설비) → 그 아래 월별 출하 설비 수 / 월별 설비 셋업 수량
   // (엔지니어별 출장일수·인원유형별 출장 현황은 "인원 출장일" 탭으로 옮겼다)
   html+='<div class="home-grid3">'+_homeCountryCardHtml()+_homeCustomerCardHtml()+_homeProjectCardHtml()+'</div>';

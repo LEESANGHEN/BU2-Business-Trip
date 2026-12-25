@@ -863,6 +863,7 @@ function _mpFormHtml(mp){
     +dateFld('mp_transferDate','이관일',effT)+dateFld('mp_setupDone','셋업 완료일',ie?mp.setupDone:'')+dateFld('mp_shipDate','출하일',effS)
     +'</div>';
   html+='<div class="mp-hint">셋업 기간은 따로 입력하지 않습니다 — 이관일 다음날부터 셋업 완료일까지가 셋업 기간으로 계산됩니다(대시보드·월별 집계·셋업월 필터·HQ 셋업 간트). 셋업 완료일의 기본값은 출하일 2일 전이며, 출하일을 바꾸면(직접 고치지 않은 경우) 자동으로 따라갑니다.</div>';
+  if(ie) html+=_covModalHtml(mp);
   if(ie){
     html+=sec('일정 변경 이력');
     html+=txt('mp_dateWhy','이번 변경 사유 (선택 — 날짜를 바꿔 저장할 때 이력에 함께 남습니다)','',' placeholder="예: 고객사 요청으로 출하 연기"');
