@@ -67,12 +67,12 @@ function _covRows(T){
   return out;
 }
 function _covStats(rows){
-  var st={n:rows.length,ok:0,a:0,b:0,bn:0,bok:0};
+  var st={n:rows.length,ok:0,a:0,b:0,bn:0,bok:0,bda:0,bdb:0};
   rows.forEach(function(r){
     if(r.g>=0) st.ok++; if(r.g>=COV_DELAY_A) st.a++; if(r.g>=COV_DELAY_B) st.b++;
-    if(r.bsm!==null){ st.bn++; if(r.bsm>=0) st.bok++; }
+    if(r.bsm!==null){ st.bn++; if(r.bsm>=0) st.bok++; if(r.bsm>=COV_DELAY_A) st.bda++; if(r.bsm>=COV_DELAY_B) st.bdb++; }
   });
-  st.pOk=_covPct(st.ok,st.n); st.pA=_covPct(st.a,st.n); st.pB=_covPct(st.b,st.n); st.pBsm=_covPct(st.bok,st.bn);
+  st.pOk=_covPct(st.ok,st.n); st.pA=_covPct(st.a,st.n); st.pB=_covPct(st.b,st.n); st.pBsm=_covPct(st.bok,st.bn); st.pBsmA=_covPct(st.bda,st.bn); st.pBsmB=_covPct(st.bdb,st.bn);
   return st;
 }
 function _covTarget(rows){ return rows.filter(function(r){return r.period;}); }
@@ -137,23 +137,18 @@ function _covAlarmsHtml(st,rows,events){
   }).join('')+'</div>';
 }
 
-/* ── 요약 타일 ── */
+/* ── 요약 타일: 현재 일정 기준 값만 (현재 · 2주 지연 · 4주 지연) × (6주 기준 · BSM 실적 기준) ── */
 function _covTilesHtml(st){
-  var prevISO=_covAddDays(_homeIsoStr(TODAY),-COV_RECENT_DAYS), p=_covStatsAt(prevISO);
-  var tile=function(label,pct,prev,sub,target){
-    var d=Math.round((pct-prev)*10)/10;
-    var delta=d===0?'<span class="cov-delta">— 7일 전과 같음</span>'
-      :'<span class="cov-delta '+(d>0?'good':'bad')+'">'+(d>0?'▲ +':'▼ ')+d+'%p (7일 전 '+prev+'%)</span>';
+  var tile=function(label,pct,ok,n,target){
     return '<div class="cov-tile'+(target&&pct<target?' under':'')+'"><div class="cov-tile-l">'+label+'</div>'
       +'<div class="cov-tile-v">'+pct+'<small>%</small></div>'
-      +'<div class="cov-tile-s">'+sub+(target?' · 목표 '+target+'%':'')+'</div>'+delta+'</div>';
+      +'<div class="cov-tile-s">'+ok+' / '+n+'대'+(target?' · 목표 '+target+'%':'')+'</div></div>';
   };
-  return '<div class="cov-tiles">'
-    +tile('6주 보장률 (현재 일정)',st.pOk,p.pOk,st.ok+' / '+st.n+'대',COV_TARGET.ok)
-    +tile('이관 2주 지연 대비',st.pA,p.pA,st.a+' / '+st.n+'대',COV_TARGET.a)
-    +tile('이관 4주 지연 대비',st.pB,p.pB,st.b+' / '+st.n+'대',0)
-    +tile('BSM 셋업 실적 기준',st.pBsm,p.pBsm,st.bok+' / '+st.bn+'대',0)
-    +'</div>';
+  var row=function(title,cards){ return '<p class="cov-tiles-h">'+title+'</p><div class="cov-tiles">'+cards+'</div>'; };
+  return row('6주 기준 ('+COV_NEED+'일)',
+      tile('현재 일정',st.pOk,st.ok,st.n,COV_TARGET.ok)+tile('이관 2주 지연 대비',st.pA,st.a,st.n,COV_TARGET.a)+tile('이관 4주 지연 대비',st.pB,st.b,st.n,0))
+    +row('BSM 셋업 실적 기준',
+      tile('현재 일정',st.pBsm,st.bok,st.bn,0)+tile('이관 2주 지연 대비',st.pBsmA,st.bda,st.bn,0)+tile('이관 4주 지연 대비',st.pBsmB,st.bdb,st.bn,0));
 }
 
 var COV_SERIES=[['pOk','6주 기준','var(--cov-s1)'],['pA','2주 지연','var(--cov-s3)'],['pBsm','BSM 실적 기준','var(--cov-s2)']];
