@@ -265,7 +265,7 @@ function _covHistHtml(events){
 
 function _covInnerHtml(){
   var rows=_covRows(0), tgt=_covTarget(rows);
-  var head='<div class="cov-head"><h3 class="cov-title">⏱ 설비 이관 6주 보장률</h3><div>'
+  var head='<div class="cov-head cov-main"><h3 class="cov-title">⏱ 설비 이관 6주 보장률</h3><div>'
     +'<button class="home-eng-btn'+(_covAkm?' on':'')+'" onclick="covSetAkm(true)">AKM 포함</button> '
     +'<button class="home-eng-btn'+(!_covAkm?' on':'')+'" onclick="covSetAkm(false)">AKM 제외</button></div></div>'
     +'<p class="home-hint cov-desc">이관일부터 출하일까지 '+COV_NEED+'일(셋업 '+(COV_SETUP/7)+'주 + 검증 '+(COV_VERIFY/7)+'주 + 에이징 '+(COV_AGING/7)+'주) 이상인 설비의 비율 · 27년 3월 이후 출하분 · 프로젝트 관리의 이관일·출하일로 자동 계산</p>';

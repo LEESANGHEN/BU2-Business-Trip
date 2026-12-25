@@ -1300,6 +1300,7 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .cov-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .cov-head .home-card-h{margin:0 0 12px}
 .cov-title{font-size:15px;font-weight:700;margin:0}
+.cov-head.cov-main{justify-content:flex-start;gap:14px}
 .cov-desc{margin:4px 0 10px}
 .cov-alarms{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 .cov-alarm{display:flex;gap:8px;align-items:flex-start;background:var(--bg-panel);border:1px solid var(--bd-light);border-left:4px solid var(--cov-good);border-radius:6px;padding:7px 10px;font-size:12px}
