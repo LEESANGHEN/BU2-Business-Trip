@@ -293,32 +293,37 @@ function _covRefresh(){
 /* ── 3대 품질 지표 (2026-12-25) ──
    ① 안정화 기간 확보율 = 6주 보장률  ② 출하 기준 통과율 = 1주일 에이징 완료 후 출하(HQ 설비 셋업 진행률)
    ③ 출하 후 셋업 완료율 = 출하 설비 중 완료(양산 시작) 비율과 출하→양산 시작 평균 일수(프로젝트 관리) */
-function _kpiAgingStats(){
-  var st={n:0,ok:0,excluded:0,waiting:0};
-  (S.equipUnits||[]).forEach(function(u){
-    var c=_eqCellOf(u,_EQ_AGING_ID);
-    if(!_eqShipDone(u)){ if(_eqAgingDone(c)) st.waiting++; return; }
-    if(!c){ st.excluded++; return; }
-    st.n++; if(_eqAgingDone(c)) st.ok++;
+/* ②·③의 대상 = 지금 셋업 중인 설비(출하 전 셋업(HQ) · 출하 후 셋업(Field)) + 양산 시작일을 넣은 설비.
+   양산 시작일 없이 이미 '완료'인 프로젝트는 대상에서 뺀다 (2026-12-25 사용자 결정) */
+function _kpiCohort(){
+  var st={list:[],hq:0,field:0,oldDone:0};
+  _mpActive().forEach(function(mp){
+    if(mp.status!=='완료'&&mp.status!=='진행중') return;
+    if(mp.massProdDate){ st.list.push(mp); return; }
+    if(mp.status==='완료'){ st.oldDone++; return; }
+    var e=_mpEffectiveStatus(mp);
+    if(e==='셋업(HQ)'){ st.list.push(mp); st.hq++; }
+    else if(e==='셋업(Field)'){ st.list.push(mp); st.field++; }
   });
   return st;
 }
-/* ③의 대상 = 지금 셋업 중인 설비(출하 전 셋업(HQ) · 출하 후 셋업(Field)) + 양산 시작일을 넣은 설비.
-   양산 시작일 없이 이미 '완료'인 프로젝트는 대상에서 뺀다 (2026-12-25 사용자 결정) */
-function _kpiFieldStats(){
-  var st={n:0,done:0,days:0,dn:0,hq:0,field:0,oldDone:0};
-  _mpActive().forEach(function(mp){
-    if(mp.status!=='완료'&&mp.status!=='진행중') return;
-    if(mp.massProdDate){
-      st.n++; st.done++;
-      var ship=_mpEffectiveShipDate(mp);
-      if(ship){ st.dn++; st.days+=_covDays(ship,mp.massProdDate); }
-      return;
-    }
-    if(mp.status==='완료'){ st.oldDone++; return; }
-    var e=_mpEffectiveStatus(mp);
-    if(e==='셋업(HQ)'){ st.n++; st.hq++; }
-    else if(e==='셋업(Field)'){ st.n++; st.field++; }
+function _kpiAgingStats(co){
+  var st={n:co.list.length,ok:0,noUnit:0}, byMp={};
+  (S.equipUnits||[]).forEach(function(u){ if(u.mpId) byMp[u.mpId]=u; });
+  co.list.forEach(function(mp){
+    var u=byMp[mp.id];
+    if(!u){ st.noUnit++; return; }
+    if(_eqAgingDone(_eqCellOf(u,_EQ_AGING_ID))) st.ok++;
+  });
+  return st;
+}
+function _kpiFieldStats(co){
+  var st={n:co.list.length,done:0,days:0,dn:0};
+  co.list.forEach(function(mp){
+    if(!mp.massProdDate) return;
+    st.done++;
+    var ship=_mpEffectiveShipDate(mp);
+    if(ship){ st.dn++; st.days+=_covDays(ship,mp.massProdDate); }
   });
   return st;
 }
@@ -328,20 +333,21 @@ function _kpiCard(title,ok,n,count,desc,sub){
     +'<div class="kpi-count">'+count+'</div><p class="kpi-desc">'+desc+'</p><p class="kpi-sub">'+sub+'</p></div>';
 }
 function _kpiInnerHtml(){
-  var cv=_covStats(_covTarget(_covRows(0))), ag=_kpiAgingStats(), fd=_kpiFieldStats();
+  var cv=_covStats(_covTarget(_covRows(0))), co=_kpiCohort(), ag=_kpiAgingStats(co), fd=_kpiFieldStats(co);
+  var scope='출하 전 셋업 '+co.hq+'대 · 출하 후 셋업 '+co.field+'대';
   return '<h3 class="cov-title">📌 3대 품질 지표</h3><div class="kpi-row">'
     +_kpiCard('① 안정화 기간 확보율',cv.ok,cv.n,
       '확보 <b>'+cv.ok+'</b> / 대상 '+cv.n+'대 · 목표 '+COV_TARGET.ok+'%',
       '이관일→출하일 '+COV_NEED+'일 이상 확보한 설비 (27년 3월 이후 출하분)'+(_covAkm?'':' · AKM 제외'),
       '프로젝트 관리의 이관일·출하일로 계산')
     +_kpiCard('② 출하 기준 통과율',ag.ok,ag.n,
-      ag.n?'통과 <b>'+ag.ok+'</b> / 출하 '+ag.n+'대':'판정할 출하 설비가 아직 없습니다',
-      '1주일 에이징('+_EQ_AGING_DAYS+'일 이상)을 완료하고 출하한 설비 · HQ 설비 셋업 진행률의 「설비 출하」 체크 기준',
-      '에이징 완료·출하 대기 '+ag.waiting+'대 · 적용('+_covMd(_EQ_AGING_SINCE)+') 전 출하 '+ag.excluded+'대 제외')
+      '통과 <b>'+ag.ok+'</b> / 대상 '+ag.n+'대',
+      '셋업 중인 설비(출하 전·후) 중 1주일 에이징('+_EQ_AGING_DAYS+'일 이상)을 완료한 비율 · HQ 설비 셋업 진행률의 「1주일 에이징」 칸 기준',
+      scope+(ag.noUnit?' (이 중 HQ 진행률에 호기가 없는 '+ag.noUnit+'대)':'')+' · 기존 완료 '+co.oldDone+'대 제외')
     +_kpiCard('③ 출하 후 셋업 완료율',fd.done,fd.n,
       '양산 시작 <b>'+fd.done+'</b> / 대상 '+fd.n+'대 · 셋업 기간 '+(fd.dn?'평균 <b>'+Math.round(fd.days/fd.dn*10)/10+'</b>일':'—'),
       '셋업 중인 설비와 양산을 시작한 설비 중 양산 시작 비율 · 셋업 기간 = 출하일→양산 시작일',
-      '출하 전 셋업 '+fd.hq+'대 · 출하 후 셋업 '+fd.field+'대 · 기존 완료 '+fd.oldDone+'대 제외')
+      scope+' · 기존 완료 '+co.oldDone+'대 제외')
     +'</div>';
 }
 function _kpiHtml(){ return '<section class="cov" id="kpiSection">'+_kpiInnerHtml()+'</section>'; }
