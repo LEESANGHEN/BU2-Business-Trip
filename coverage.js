@@ -138,17 +138,22 @@ function _covAlarmsHtml(st,rows,events){
 }
 
 /* ── 요약 타일: 현재 일정 기준 값만 (현재 · 2주 지연 · 4주 지연) × (6주 기준 · BSM 실적 기준) ── */
-function _covTilesHtml(st){
+function _covTilesHtml(st,rows){
   var tile=function(label,pct,ok,n,target){
     return '<div class="cov-tile'+(target&&pct<target?' under':'')+'"><div class="cov-tile-l">'+label+'</div>'
       +'<div class="cov-tile-v">'+pct+'<small>%</small></div>'
       +'<div class="cov-tile-s">'+ok+' / '+n+'대'+(target?' · 목표 '+target+'%':'')+'</div></div>';
   };
   var row=function(title,cards){ return '<p class="cov-tiles-h">'+title+'</p><div class="cov-tiles">'+cards+'</div>'; };
+  // BSM 기준은 기종마다 필요 일수가 달라, 집계 대상 설비의 평균을 제목에 적고 기종별 일수를 아래에 보여준다
+  var needs=rows.filter(function(r){return r.bsm!==null;}).map(function(r){return r.gap-r.bsm;});
+  var avg=needs.length?Math.round(needs.reduce(function(a,b){return a+b;},0)/needs.length):0;
+  var byModel='<p class="cov-basis">기종별 필요 일수 (BSM 셋업 실적 + 에이징 '+COV_AGING+'일) — QPM 96일 · 590·580·VRS·HL·LTV 79일 · 500S 70일 · 640HX 62일 · NBGA·NTV·CTV·BTV 54일'
+    +' <small>(590·LTV·640·QPM·NTV는 자기 실적, 나머지는 유사 기종 값)</small></p>';
   return row('6주 기준 ('+COV_NEED+'일)',
       tile('현재 일정',st.pOk,st.ok,st.n,COV_TARGET.ok)+tile('이관 2주 지연 대비',st.pA,st.a,st.n,COV_TARGET.a)+tile('이관 4주 지연 대비',st.pB,st.b,st.n,0))
-    +row('BSM 셋업 실적 기준',
-      tile('현재 일정',st.pBsm,st.bok,st.bn,0)+tile('이관 2주 지연 대비',st.pBsmA,st.bda,st.bn,0)+tile('이관 4주 지연 대비',st.pBsmB,st.bdb,st.bn,0));
+    +row('BSM 셋업 실적 기준 (평균 '+avg+'일)',
+      tile('현재 일정',st.pBsm,st.bok,st.bn,0)+tile('이관 2주 지연 대비',st.pBsmA,st.bda,st.bn,0)+tile('이관 4주 지연 대비',st.pBsmB,st.bdb,st.bn,0))+byModel;
 }
 
 var COV_SERIES=[['pOk','6주 기준','var(--cov-s1)'],['pA','2주 지연','var(--cov-s3)'],['pBsm','BSM 실적 기준','var(--cov-s2)']];
@@ -268,7 +273,7 @@ function _covInnerHtml(){
   var st=_covStats(tgt), events=_covEvents(), pdata=_covPeriodData(tgt), pre=_covStats(rows.filter(function(r){return !r.period;}));
   return head
     +_covAlarmsHtml(st,rows,events)
-    +_covTilesHtml(st)
+    +_covTilesHtml(st,tgt)
     +'<div class="home-grid2">'
       +'<div class="home-card"><p class="home-card-h">출하 시기별 보장률</p>'+_covLegendHtml()+_covBarHtml(pdata)+_covPeriodTableHtml(pdata,st,pre)+'</div>'
       +'<div class="home-card"><p class="home-card-h">보장률 추이 (주 단위)</p>'+_covLegendHtml()+_covTrendHtml(_covTrendData())

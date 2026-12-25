@@ -1307,6 +1307,7 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .cov-alarm.warn{border-left-color:var(--cov-warn)}
 .cov-alarm i{font-style:normal;color:var(--tx-faint)}
 .cov-tiles-h{font-size:12px;font-weight:700;color:var(--tx-second);margin:0 0 6px}
+.cov-basis{font-size:11px;color:var(--tx-muted);margin:-4px 0 14px}
 .cov-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
 .cov-tile{background:var(--bg-panel);border:1px solid var(--bd-light);border-radius:9px;padding:10px 14px}
 .cov-tile.under{border-color:var(--cov-bad)}
