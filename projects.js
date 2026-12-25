@@ -1019,6 +1019,8 @@ function _mpAssignDates(mp,f){
 // (예전엔 이 함수에서 직접 처리했으나 모든 재렌더 경로에 적용되도록 renderProjectsTab()으로 옮김)
 function _mpRenderTabKeepScroll(){
   renderProjectsTab();
+  // 홈(6주 보장률)에서 수정 창을 열어 저장·삭제한 경우 홈도 바로 다시 계산한다
+  if(_activeTab==='home'){ var w=document.getElementById('homeWrap'), y=w.scrollTop; _homeHideChartTip(); renderHomeTab(); w.scrollTop=y; }
 }
 /* ── 일정 변경 이력 ── mp.dateHist = [{t:바꾼 시각(ms), k:'transfer'|'ship'|'setupDone', from, to, why}]
    값은 화면에 적용되는 날짜(변경 이관일·고객 요청 출하일 우선) 기준. 코드나 스크립트로 일정을 바꿀 때도
