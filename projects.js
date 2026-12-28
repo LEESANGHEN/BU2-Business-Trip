@@ -179,11 +179,12 @@ function _mpEffectiveShipDate(mp){ return mp.customerReqShipDate||mp.shipDate; }
 function _mpShipMonth(mp){ var d=_mpEffectiveShipDate(mp); return d?d.slice(0,7):''; }
 // 변경 이관일이 입력되면(이관일을 다시 조정한 것) 그 프로젝트는 원래 생산 이관일 대신
 // 변경된 이관일 기준으로 "이관월"을 판단한다
-// ── 셋업 기간은 따로 등록하지 않는다: 이관일 다음날 ~ 셋업 완료일(없으면 출하일 2일 전). 예전에 저장된 setupStart/setupEnd 값은 계산에 쓰지 않는다 ──
+// ── 셋업 기간은 따로 등록하지 않는다: 이관일 다음날 ~ 셋업 완료일(없으면 출하일 3일 전). 예전에 저장된 setupStart/setupEnd 값은 계산에 쓰지 않는다 ──
 // 대시보드 월별 설비 셋업 수량, 월별 집계, 셋업월 필터, HQ 셋업 간트가 모두 이관일 · 셋업 완료일 · 출하일 3가지만 기준으로 계산한다
+var _MP_DONE_LEAD=3;   // 셋업 완료일 기본값 = 출하일 며칠 전 (12/28 2일 → 3일)
 function _mpSetupDoneDate(mp){
   if(mp.setupDone) return mp.setupDone;
-  var sh=_mpEffectiveShipDate(mp); return sh?_addDaysStr(sh,-2):'';
+  var sh=_mpEffectiveShipDate(mp); return sh?_addDaysStr(sh,-_MP_DONE_LEAD):'';
 }
 function _mpSetupRange(mp){
   var t=_mpEffectiveTransferDate(mp), e=_mpSetupDoneDate(mp);
@@ -444,6 +445,14 @@ function _mpDaysToShip(mp){
   var d=Math.round((pd(b)-pd(a))/86400000); return (d<0||d>365)?null:d;
 }
 
+// 이관→출하가 6주(42일)에 모자라면 색으로 구분: 1~7일 부족 노랑, 8~13일 주황, 14일 이상 빨강
+function _mpDaysCell(mp){
+  var d=_mpDaysToShip(mp); if(d==null) return '<td>-</td>';
+  var s=COV_NEED-d; if(s<=0) return '<td>'+d+'일</td>';
+  var lv=s>=14?'red':(s>=8?'orange':'yellow');
+  return '<td class="mp-lead mp-lead-'+lv+'" title="6주('+COV_NEED+'일)에 '+s+'일 부족">'+d+'일</td>';
+}
+
 /* ── 필터 결과 요약: 지금 보이는 설비가 총 몇 대인지, 제품군별로 몇 대인지 ── */
 function _mpFamily(mp){
   var n=String(mp.projectName||'');
@@ -635,9 +644,9 @@ function renderProjectsTable(rows){
   html+=thS('prodUnit','colUnitCombined2',(typeof _lang!=='undefined'&&_lang!=='ko')?t('colUnitCombined'):'생산 호기(현장 호기)');
   html+=thS('transferDate','colTransferDay','이관일');
   html+=thS('setupLocation','colSetupLocation',t('colSetupLocation'));
-  html+=thS('setupDone','colSetupDone2','셋업 완료','셋업 완료일 — 기본값은 출하일 2일 전이며, 수정 창에서 직접 바꿀 수 있습니다');
+  html+=thS('setupDone','colSetupDone2','셋업 완료','셋업 완료일 — 기본값은 출하일 3일 전이며, 수정 창에서 직접 바꿀 수 있습니다');
   html+=thS('shipDate','colShipDay','출하일');
-  html+=thS('daysToShip','colTransferToShip','이관→출하','이관일부터 출하일까지 일수');
+  html+=thS('daysToShip','colTransferToShip','이관→출하','이관일부터 출하일까지 일수 — 6주(42일) 미달: 1~7일 부족 노랑 · 8~13일 주황 · 14일 이상 빨강');
   html+=thS('massProdDate','colMassProd','양산 시작일','출하한 설비의 양산 시작일 — 입력하면 상태가 완료가 되고, 지우면 진행중으로 돌아갑니다');
   // Field 셋업 담당 열은 화면에서 숨기고 수정 창(모달)에서만 기록한다 (2026-12-01 사용자 지시)
   html+=thS('status','colStatusHdr',t('mpStatus'));
@@ -762,11 +771,10 @@ function renderProjectRow(mp){
   var prodLbl=mp.prodUnit?('생산 '+mp.prodUnit):'';
   var unitLbl=(prodLbl&&mp.customerUnit)?(prodLbl+'_(현장 '+mp.customerUnit+')'):(prodLbl||(mp.customerUnit?('현장 '+mp.customerUnit):''));
   // 이관일/출하일은 "변경" 값(override)이 있으면 그 값을, 없으면 최초 등록값을 보여준다(_mpEffectiveTransferDate/_mpEffectiveShipDate).
-  // 날짜는 모두 YY.MM.DD. 셋업 완료는 저장된 셋업 완료일(기본: 출하일 2일 전).
+  // 날짜는 모두 YY.MM.DD. 셋업 완료는 저장된 셋업 완료일(기본: 출하일 3일 전).
   var transferLbl=_mpFd(_mpEffectiveTransferDate(mp))||'-';
   var shipLbl=_mpFd(_mpEffectiveShipDate(mp))||'-';
   var doneLbl=_mpFd(mp.setupDone)||'-';
-  var days=_mpDaysToShip(mp);
   // 수정은 시리얼 넘버를 클릭했을 때만 가능하다(행 클릭/수정 버튼 없음). 시리얼이 비어있는 행도
   // 수정할 수 있도록 빈 값일 땐 "(미입력)"을 같은 링크 모양으로 보여준다
   var serialCell='<span class="mp-serial-link" onclick="openEditMasterProject(\''+mp.id+'\')" title="클릭하여 수정">'+(mp.serial?_esc(mp.serial):'(미입력)')+'</span>';
@@ -782,7 +790,7 @@ function renderProjectRow(mp){
     +'<td class="mp-ell mp-c-loc" title="'+_esc(mp.setupLocation||'')+'">'+_esc(mp.setupLocation||'-')+'</td>'
     +_mpDateCell(mp,'setupDone',doneLbl)
     +_mpDateCell(mp,'ship',shipLbl)
-    +'<td>'+(days==null?'-':days+'일')+'</td>'
+    +_mpDaysCell(mp)
     +_mpDateCell(mp,'massProd',_mpFd(mp.massProdDate)||'-')
     +'<td>'+_mpStatusBadge(_mpEffectiveStatus(mp))+'</td>'
     +'</tr>';
@@ -837,8 +845,8 @@ function mpSaveCellDate(id,key,v){
     setupDone:mp.setupDone||'',massProdDate:mp.massProdDate||'',status:mp.status||''};
   if(key==='transfer') f.transferDate=v;
   else if(key==='ship'){
-    // 셋업 완료일을 직접 고친 적이 없으면(비었거나 출하일 2일 전) 출하일을 따라간다 — 수정 창과 같은 동작
-    if(v&&(!f.setupDone||(f.shipDate&&f.setupDone===_addDaysStr(f.shipDate,-2)))) f.setupDone=_addDaysStr(v,-2);
+    // 셋업 완료일을 직접 고친 적이 없으면(비었거나 출하일 3일 전) 출하일을 따라간다 — 수정 창과 같은 동작
+    if(v&&(!f.setupDone||(f.shipDate&&f.setupDone===_addDaysStr(f.shipDate,-_MP_DONE_LEAD)))) f.setupDone=_addDaysStr(v,-_MP_DONE_LEAD);
     f.shipDate=v;
   }
   else if(key==='setupDone') f.setupDone=v;
@@ -875,10 +883,10 @@ function _mpReadRegionField(){
 function _mpWireTransferAutofill(){
   var shipEl=document.getElementById('mp_shipDate'), doneEl=document.getElementById('mp_setupDone');
   if(!shipEl||!doneEl) return;
-  // 셋업 완료일을 직접 고치지 않았다면(비어 있거나 출하일 2일 전과 같으면) 출하일을 바꿀 때 같이 따라간다
-  var auto=!doneEl.value||(shipEl.value&&doneEl.value===_addDaysStr(shipEl.value,-2));
+  // 셋업 완료일을 직접 고치지 않았다면(비어 있거나 출하일 3일 전과 같으면) 출하일을 바꿀 때 같이 따라간다
+  var auto=!doneEl.value||(shipEl.value&&doneEl.value===_addDaysStr(shipEl.value,-_MP_DONE_LEAD));
   doneEl.addEventListener('input',function(){ auto=false; });
-  shipEl.addEventListener('change',function(){ if(auto&&shipEl.value) doneEl.value=_addDaysStr(shipEl.value,-2); });
+  shipEl.addEventListener('change',function(){ if(auto&&shipEl.value) doneEl.value=_addDaysStr(shipEl.value,-_MP_DONE_LEAD); });
 }
 function openAddMasterProject(){
   mw(_mpFormHtml(null),true);
@@ -931,7 +939,7 @@ function _mpFormHtml(mp){
     +dateFld('mp_massProdDate','양산 시작일',ie?mp.massProdDate:'')
     +'</div>';
   html+='<div class="mp-hint">양산 시작일은 출하 후(셋업(Field))에 입력합니다 — 저장하면 상태가 자동으로 <b>완료</b>가 되고, 지우면 진행중으로 돌아갑니다.</div>';
-  html+='<div class="mp-hint">셋업 기간은 따로 입력하지 않습니다 — 이관일 다음날부터 셋업 완료일까지가 셋업 기간으로 계산됩니다(대시보드·월별 집계·셋업월 필터·HQ 셋업 간트). 셋업 완료일의 기본값은 출하일 2일 전이며, 출하일을 바꾸면(직접 고치지 않은 경우) 자동으로 따라갑니다.</div>';
+  html+='<div class="mp-hint">셋업 기간은 따로 입력하지 않습니다 — 이관일 다음날부터 셋업 완료일까지가 셋업 기간으로 계산됩니다(대시보드·월별 집계·셋업월 필터·HQ 셋업 간트). 셋업 완료일의 기본값은 출하일 3일 전이며, 출하일을 바꾸면(직접 고치지 않은 경우) 자동으로 따라갑니다.</div>';
   if(ie) html+=_covModalHtml(mp);
   if(ie){
     html+=sec('일정 변경 이력');
@@ -1078,8 +1086,8 @@ function _mpAssignDates(mp,f){
   if(mp.transferDateOverride===undefined) mp.transferDateOverride='';
   if(mp.customerReqShipDate===undefined) mp.customerReqShipDate='';
   var eS=_mpEffectiveShipDate(mp);
-  // 비어 있는 셋업 완료일은 출하일 2일 전으로 자동 입력
-  if(!mp.setupDone&&eS) mp.setupDone=_addDaysStr(eS,-2);
+  // 비어 있는 셋업 완료일은 출하일 3일 전으로 자동 입력
+  if(!mp.setupDone&&eS) mp.setupDone=_addDaysStr(eS,-_MP_DONE_LEAD);
   return mp;
 }
 // 변경 이관일이 입력되어 있으면, 본사 셋업 시작일을 그 다음날로 자동 맞춘다

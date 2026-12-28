@@ -1370,3 +1370,11 @@ body.pd-resizing{cursor:col-resize;user-select:none}
 .mp-t td.mp-date-cell .dt-wrap{width:124px}
 .mp-t td.mp-date-cell input.dt-txt{font-size:12px;padding:3px 4px;background:var(--bg-input);color:var(--tx-primary);border:1px solid var(--bd-main);border-radius:5px}
 .mp-t td.mp-date-cell .dt-btn{width:24px}
+/* 이관→출하 6주(42일) 미달 색 구분 */
+.pm-person-row td.mp-lead{font-weight:700}
+.pm-person-row td.mp-lead-yellow{color:#f7d51d}
+.pm-person-row td.mp-lead-orange{color:#ff9533}
+.pm-person-row td.mp-lead-red{color:#ff5c5c}
+[data-theme="light"] .pm-person-row td.mp-lead-yellow{color:#9a7400}
+[data-theme="light"] .pm-person-row td.mp-lead-orange{color:#d25a00}
+[data-theme="light"] .pm-person-row td.mp-lead-red{color:#c81e1e}
