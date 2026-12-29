@@ -23,6 +23,7 @@ function _eqrItemsFor(unit){
   return _sortedEquipItemsGrouped().filter(function(i){
     if(i.id==='ei21') return false;                 // 양산시작은 화면에서도 쓰지 않는 항목
     if(i.hidden) return false;                      // 화면에서 숨긴 항목은 보고 엑셀에도 넣지 않는다(2026-12-18)
+    var c=(unit.cells||{})[i.id]; if(c&&c.na) return false;   // 해당 없음 항목
     if(i.id===_EQ_AGING_ID&&!_eqCellOf(unit,i.id)) return false;   // 에이징 적용 전 출하 설비
     var s=i.siteIds;
     return !s||s.length===0||s.indexOf(unit.siteId)>=0;

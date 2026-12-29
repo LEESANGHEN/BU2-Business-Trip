@@ -68,7 +68,7 @@ function _eqHasInput(u){
   if(String(u.memo||'').trim()||(u.dailyReports||[]).length) return true;
   return Object.keys(u.cells||{}).some(function(k){
     var c=u.cells[k];
-    return !!(c&&!c.na&&((parseFloat(c.percent)||0)>0||c.planDate||c.doneDate||c.note||c.agStart));
+    return !!(c&&(c.na||(parseFloat(c.percent)||0)>0||c.planDate||c.doneDate||c.note||c.agStart));
   });
 }
 function _eqNotYet(u){
@@ -310,8 +310,13 @@ function _equipGroupSeq(){
   return seq;
 }
 function _equipGroupItems(groupName){
-  return S.equipItems.filter(function(i){return (i.groupName||'')===groupName;});
+  // 화면에서 숨긴 항목은 체크할 수 없으므로 진행 단계·진행률에 넣지 않는다(넣으면 보이는 항목을 다 끝내도 100%가 안 된다)
+  return S.equipItems.filter(function(i){return !i.hidden&&(i.groupName||'')===groupName;});
 }
+/* ── 해당 없음(2026-12-29) ── 설비에 없는 항목은 셀 편집에서 "해당 없음"으로 체크하면 진행률 계산에서 빠진다.
+   이관·설비 출하(이관/출하 표시·완료 숨김의 기준)와 1주일 에이징(품질 지표)은 모든 설비에 해당하므로 제외 */
+var _EQ_NA_LOCKED=['이관(생산▶BU2)','설비 출하'];
+function _eqCanNa(item){ return item.id!==_EQ_AGING_ID&&_EQ_NA_LOCKED.indexOf(item.name)<0; }
 function _groupProgressForUnit(unit,groupName){
   var items=_equipGroupItems(groupName);
   if(!items.length) return 100;
@@ -362,7 +367,7 @@ function calcProjectActivePhase(projectId){
 function calcUnitProgress(unit){
   var phase=calcUnitActivePhase(unit);
   if(phase) return _groupProgressForUnit(unit,phase);
-  var items=S.equipItems.slice().sort(function(a,b){return a.order-b.order;});
+  var items=S.equipItems.filter(function(i){return !i.hidden;}).sort(function(a,b){return a.order-b.order;});
   if(!items.length) return 0;
   var total=0,count=0;
   items.forEach(function(item){
@@ -553,8 +558,9 @@ function renderEquipTab(){
 
 /* ── 셀 내용(시작예정일 + 진행율 + 완료) 공용 렌더러 ── */
 function _equipCellInner(cell){
-  if(!cell||cell.na){
-    return {done:false,html:'<span class="eq-na">N/A</span>'};
+  if(!cell) return {done:false,html:'<span class="eq-na">N/A</span>'};
+  if(cell.na){
+    return {done:false,html:'<span class="eq-na">해당 없음</span>'+(cell.note?'<span class="eq-note-dot" title="특이사항 있음">●</span>':'')};
   }
   var pct=parseFloat(cell.percent)||0;
   var isDone=pct>=100;
@@ -582,7 +588,7 @@ function _equipCellNoteAttrs(cell){
 /* ── 셀 HTML ── */
 function renderEquipCell(cell,editMode,unitId,itemId){
   var r=itemId===_EQ_AGING_ID?_equipAgingInner(cell):_equipCellInner(cell);
-  var cls='eq-td'+(r.done?' eq-done':'')+(editMode?' editable':'');
+  var cls='eq-td'+(r.done?' eq-done':'')+(cell&&cell.na?' eq-na-td':'')+(editMode?' editable':'');
   var attrs=_equipCellNoteAttrs(cell);
   if(editMode) attrs+=' onclick="openEquipCellEdit(\''+unitId+'\',\''+itemId+'\')"';
   return '<td class="'+cls+'"'+attrs+'>'+r.html+'</td>';
@@ -668,7 +674,7 @@ function _renderEquipUnitHtml(unit,idx,e,msDateItem,scrollItems){
   var unitBg='';
   var pcol=unitPct>=100?'#4aaa70':(unitPct>=50?'#4a9eee':(unitPct>0?'#e8a020':'var(--tx-faint)'));
   if(unitPct===100) unitBg='background:var(--bg-eq-done);';
-  var pctBar='<div class="eq-prog" title="완료한 항목 비율 (본사 셋업 항목 기준)"><span class="eq-prog-n" style="color:'+pcol+'">'+unitPct+'<small>%</small></span>'
+  var pctBar='<div class="eq-prog" title="완료한 항목 비율 (본사 셋업 항목 기준, 해당 없음 항목 제외)"><span class="eq-prog-n" style="color:'+pcol+'">'+unitPct+'<small>%</small></span>'
     +'<div class="eq-prog-bar"><div class="eq-prog-fill" style="width:'+unitPct+'%;background:'+pcol+'"></div></div></div>';
   var html='<tr class="'+rowCls+'">';
   html+='<td class="eq-td-fix eq-col-line'+(e?' editable':'')+'" style="left:0;min-width:0;'+(e?'white-space:nowrap;':'')+'text-align:left"'
@@ -889,12 +895,15 @@ function openEquipCellEdit(unitId,itemId){
   var item=S.equipItems.find(function(i){return i.id===itemId;});
   if(!unit||!item) return;
   if(itemId===_EQ_AGING_ID){ openEquipAgingEdit(unit,item); return; }
-  var cell=_migrateEquipCell((unit.cells||{})[itemId]);
+  var raw=(unit.cells||{})[itemId];
+  var cell=_migrateEquipCell(raw);
+  var isNa=!!(raw&&cell.na)&&_eqCanNa(item);
 
   mw('<div class="mtit">셀 편집</div>'
     +'<div style="font-size:11px;color:#888;margin-bottom:14px">'+item.name+'</div>'
     +'<div id="eq_fields_wrap">'
     +'<label class="chkrow" style="margin:4px 0 10px"><input type="checkbox" id="eq_done"'+((parseFloat(cell.percent)||0)>=100?' checked':'')+' onchange="equipCellDoneChange()"> 완료</label>'
+    +(_eqCanNa(item)?'<label class="chkrow" style="margin:0 0 10px"><input type="checkbox" id="eq_na"'+(isNa?' checked':'')+' onchange="equipCellNaChange()"> 해당 없음 — 이 설비에는 없는 항목 (진행률 계산에서 제외)</label>':'')
     +'<div class="fg" id="eq_doneDate_wrap" style="'+((parseFloat(cell.percent)||0)>=100?'':'display:none')+'"><label class="fl">완료일 — 완료를 체크하면 오늘 날짜가 들어가며, 직접 바꿀 수 있습니다</label>'
     +'<input type="date" id="eq_doneDate" value="'+((parseFloat(cell.percent)||0)>=100?(cell.doneDate||''):'')+'" style="width:100%"></div>'
     +'<div class="fg"><label class="fl">특이사항 (선택) — 마우스를 올리면 셀에서 바로 확인 가능</label>'
@@ -914,6 +923,8 @@ function equipCellDoneChange(){
   var on=document.getElementById('eq_done').checked;
   var wrap=document.getElementById('eq_doneDate_wrap');
   var inp=document.getElementById('eq_doneDate');
+  var na=document.getElementById('eq_na');
+  if(on&&na) na.checked=false;                     // 완료와 해당 없음은 둘 중 하나
   if(wrap) wrap.style.display=on?'':'none';
   if(on&&inp&&!inp.value){
     var d=new Date();
@@ -921,21 +932,29 @@ function equipCellDoneChange(){
   }
 }
 
+function equipCellNaChange(){
+  if(!document.getElementById('eq_na').checked) return;
+  document.getElementById('eq_done').checked=false;
+  equipCellDoneChange();
+}
+
 function saveEquipCell(unitId,itemId){
   var unit=S.equipUnits.find(function(u){return u.id===unitId;});
   if(!unit) return;
   var noteEl=document.getElementById('eq_note');
   var note=noteEl?noteEl.value.trim():'';
-  // 해당 없음(N/A)·시작 예정일 입력은 없앴다 — 모든 칸은 항상 해당되는 항목이고, 예전에 저장된 시작 예정일 값은 그대로 보존한다
+  // 시작 예정일 입력은 없앴다 — 예전에 저장된 값은 그대로 보존한다
   var old=_migrateEquipCell((unit.cells||{})[itemId]);
   // 진행률은 완료 체크 여부로만 정한다(체크=100, 해제=0). 완료일은 체크했을 때만 저장
-  var isDone=document.getElementById('eq_done').checked;
+  var naEl=document.getElementById('eq_na');
+  var isNa=!!(naEl&&naEl.checked);
+  var isDone=!isNa&&document.getElementById('eq_done').checked;
   var doneDate=isDone?(document.getElementById('eq_doneDate').value||''):'';
   if(isDone&&!doneDate){
     var d=new Date();
     doneDate=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   }
-  var cell={na:false,planDate:old.planDate||'',percent:isDone?100:0,doneDate:doneDate,note:note};
+  var cell={na:isNa,planDate:old.planDate||'',percent:isDone?100:0,doneDate:doneDate,note:note};
   if(!unit.cells) unit.cells={};
   unit.cells[itemId]=cell;
   unit.cellsMt=Date.now();
@@ -972,6 +991,7 @@ function _eqAgingError(s,e,fullCell){
   if(!s) return '에이징 시작일을 입력해 주세요.';
   if(e&&e<s) return '에이징 종료일이 시작일보다 빠릅니다.';
   if(s>today||(e&&e>today)) return '에이징 날짜는 오늘 이후로 입력할 수 없습니다.';
+  if(fullCell&&fullCell.na) return '';
   if(!fullCell||(parseFloat(fullCell.percent)||0)<100) return 'Full Run Test 완료를 먼저 체크해 주세요.';
   if(fullCell.doneDate&&s<fullCell.doneDate) return '에이징 시작일은 Full Run Test 완료일('+fullCell.doneDate+') 이후여야 합니다.';
   return '';
@@ -1184,7 +1204,7 @@ function saveAddEquipUnit(){
   var initCells={};
   S.equipItems.forEach(function(item){
     var s=item.siteIds;
-    if(!s||s.length===0||s.indexOf(siteId)>=0) initCells[item.id]={na:true,planDate:'',percent:0,doneDate:''};
+    if(!s||s.length===0||s.indexOf(siteId)>=0) initCells[item.id]={na:false,planDate:'',percent:0,doneDate:''};
   });
   S.equipUnits.push(_touch({id:genId('eu',S.equipUnits),siteId:siteId,equipProjectId:equipProjectId,lineName:lineName,unitName:unitName,memo:'',cells:initCells,cellsMt:Date.now()}));
   saveData();
@@ -1332,7 +1352,7 @@ function saveAddEquipItem(){
   S.equipUnits.forEach(function(u){
     if(!u.cells) u.cells={};
     var applicable=siteIds.length===0||siteIds.indexOf(u.siteId)>=0;
-    if(applicable){u.cells[newItem.id]={na:true,planDate:'',percent:0,doneDate:''};_touch(u);}
+    if(applicable){u.cells[newItem.id]={na:false,planDate:'',percent:0,doneDate:''};_touch(u);}
   });
   saveData();cm();renderEquipTab();
 }
@@ -1367,7 +1387,7 @@ function saveEditEquipItem(itemId){
     var wasApplicable=!item.siteIds||item.siteIds.length===0||item.siteIds.indexOf(u.siteId)>=0;
     var nowApplicable=newSiteIds.length===0||newSiteIds.indexOf(u.siteId)>=0;
     if(!wasApplicable&&nowApplicable&&!u.cells[itemId]){
-      u.cells[itemId]={na:true,planDate:'',percent:0,doneDate:''};_touch(u);
+      u.cells[itemId]={na:false,planDate:'',percent:0,doneDate:''};_touch(u);
     }
   });
   item.name=name;item.groupName=group;item.siteIds=newSiteIds;

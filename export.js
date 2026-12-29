@@ -179,13 +179,13 @@ function _xBadgeOpts(o,css){
 /* ── Sheet: HQ 설비 셋업 진행률 ──
    파일 안에서도 앱과 같이 동작하도록 만든다(매크로는 .xlsx에 넣을 수 없어 수식·입력 제한·조건부 서식·필터를 쓴다).
    · 항목 칸 = 완료일(날짜). 날짜를 입력하면 완료, 비우면 미완료 → 진행률·이관·출하가 수식으로 자동 계산된다
-   · 진행률 = 완료한 항목 수 ÷ 전체 항목 수 (앱의 호기별 진행률과 같은 값)
+   · 진행률 = 완료한 항목 수 ÷ (전체 항목 수 − 해당 없음) (앱의 호기별 진행률과 같은 값)
    · 이관/출하 = 오른쪽 「이관(생산▶BU2)」「설비 출하」 칸에 날짜가 있으면 ☑ + 날짜
    · 항목 칸에는 날짜만 입력되게 데이터 유효성을 걸고, 완료된 칸은 조건부 서식으로 초록색이 된다
    · 하단 요약(호기 수·평균 진행률)은 필터를 걸면 보이는 행만 기준으로 다시 계산된다 */
 function _buildEquipSetupSheet(wb){
   var ws=wb.addWorksheet('HQ설비셋업진행률');
-  var items=_sortedEquipItemsGrouped();
+  var items=_sortedEquipItemsGrouped().filter(function(i){return !i.hidden&&i.id!=='ei21';});   // 화면과 같은 항목만
   // HQ 설비 셋업 진행률 탭에서 내려받으면 화면에 보이는 호기(필터·완료 숨김 그대로), 다른 탭에서는 전체 호기
   var onTab=(typeof _activeTab!=='undefined'&&_activeTab==='equip');
   var order=(typeof ensureEquipSiteOrder==='function')?(ensureEquipSiteOrder(),S.equipSiteOrder||[]):[];
@@ -229,15 +229,15 @@ function _buildEquipSetupSheet(wb){
     var site=_eqSite(u.siteId);
     var row=ws.getRow(rIdx);
     var firstL=L(c1), lastL=L(cN);
-    var done=0;
+    var done=0, naN=0;
     var itemVals=items.map(function(it){
       var c=_eqCellOf(u,it.id);
-      var na=it.id===_EQ_AGING_ID&&!c;                  // 에이징 적용 전 출하 설비
-      var ok=na||!!(c&&!c.na&&(parseFloat(c.percent)||0)>=100);
-      if(ok) done++;
+      var na=(it.id===_EQ_AGING_ID&&!c)||!!(c&&c.na);   // 해당 없음, 에이징 적용 전 출하 설비
+      var ok=!na&&!!(c&&(parseFloat(c.percent)||0)>=100);
+      if(ok) done++; else if(na) naN++;
       return {ok:ok,c:c,na:na};
     });
-    var pct=N?done/N:0;
+    var pct=N>naN?done/(N-naN):0;
     // 이관·출하 표시값(수식 결과 미리보기용)
     function stage(col){
       if(!col) return '☐';
@@ -249,10 +249,11 @@ function _buildEquipSetupSheet(wb){
       var cell=row.getCell(i+1); cell.value=v;
       _xStyle(cell,{bg:bg,fg:'#c8c8d4',align:i===3?'center':'left'});
     });
-    // 진행률 = 완료한 항목 수 ÷ 전체 항목 수
+    // 진행률 = 완료한 항목 수 ÷ (전체 항목 수 − 해당 없음)
     var pc=row.getCell(5);
     // 결과가 0이면 미리보기 값이 빠지는 라이브러리 특성 때문에 아주 작은 값으로 대신한다(엑셀이 열릴 때 다시 계산하며 표시는 0%)
-    pc.value={formula:'COUNTA('+firstL+rIdx+':'+lastL+rIdx+')/COLUMNS('+firstL+rIdx+':'+lastL+rIdx+')',result:pct||1e-9};
+    var rng=firstL+rIdx+':'+lastL+rIdx, naF='COUNTIF('+rng+',"해당 없음")';
+    pc.value={formula:'IFERROR((COUNTA('+rng+')-'+naF+')/(COLUMNS('+rng+')-'+naF+'),0)',result:pct||1e-9};
     pc.numFmt='0%'; _xStyle(pc,{bg:bg,fg:'#c8c8d4',align:'center',bold:true});
     // 이관 / 출하: 해당 항목 칸에 값(완료일)이 있으면 ☑ + 날짜
     [[6,trCol],[7,shCol]].forEach(function(p){
@@ -286,7 +287,7 @@ function _buildEquipSetupSheet(wb){
 
   // 조건부 서식: 완료된 항목 칸 = 초록, 진행률 구간별 색, 이관·출하 ☑ = 강조
   var green={font:{color:{argb:'FF4AAA70'},bold:true},fill:{type:'pattern',pattern:'solid',bgColor:{argb:'FF0A3D1E'}}};
-  ws.addConditionalFormatting({ref:L(c1)+'2:'+L(cN)+last,rules:[{type:'expression',priority:1,formulae:['LEN('+L(c1)+'2)>0'],style:green}]});
+  ws.addConditionalFormatting({ref:L(c1)+'2:'+L(cN)+last,rules:[{type:'expression',priority:1,formulae:['AND(LEN('+L(c1)+'2)>0,'+L(c1)+'2<>"해당 없음")'],style:green}]});
   ws.addConditionalFormatting({ref:'E2:E'+last,rules:[
     {type:'cellIs',priority:2,operator:'greaterThanOrEqual',formulae:[1],style:{font:{color:{argb:'FF4AAA70'},bold:true}}},
     {type:'cellIs',priority:3,operator:'greaterThanOrEqual',formulae:[0.5],style:{font:{color:{argb:'FF4A9EEE'},bold:true}}},
@@ -297,7 +298,7 @@ function _buildEquipSetupSheet(wb){
   // 필터 + 하단 요약(필터를 걸면 보이는 행 기준으로 재계산)
   ws.autoFilter={from:{row:1,column:1},to:{row:1,column:cN}};
   var sRow=last+2;
-  var avg=0; units.forEach(function(u){ var d=0; items.forEach(function(it){ var c=_eqCellOf(u,it.id); if((it.id===_EQ_AGING_ID&&!c)||(c&&!c.na&&(parseFloat(c.percent)||0)>=100)) d++; }); avg+=N?d/N:0; });
+  var avg=0; units.forEach(function(u){ var d=0, n=0; items.forEach(function(it){ var c=_eqCellOf(u,it.id); if((it.id===_EQ_AGING_ID&&!c)||(c&&c.na)){ n++; return; } if(c&&(parseFloat(c.percent)||0)>=100) d++; }); avg+=N>n?d/(N-n):0; });
   avg=units.length?avg/units.length:0;
   var lab1=ws.getCell(sRow,3), val1=ws.getCell(sRow,5), lab2=ws.getCell(sRow+1,3), val2=ws.getCell(sRow+1,5), lab3=ws.getCell(sRow+2,3), val3=ws.getCell(sRow+2,5);
   lab1.value='표시 호기 수'; val1.value={formula:'SUBTOTAL(103,C2:C'+last+')',result:units.length};
@@ -592,9 +593,10 @@ function _buildEquipSheet(wb){
 }
 
 function _buildEquipXCell(exCell,cell,defaultBg,todayStr){
+  var label=(cell&&cell.na)?'해당 없음':'N/A';
   cell=_migrateEquipCell(cell);
   if(cell.na){
-    exCell.value='N/A';
+    exCell.value=label;
     _xStyle(exCell,{bg:'#1a1a1a',fg:'#555566',align:'center'});
     return;
   }

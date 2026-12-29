@@ -362,6 +362,8 @@ input[type=text]:focus,input[type=date]:focus,select:focus{border-color:#1a6bbf}
 .eq-td.editable:hover,.eq-td-fix.editable:hover{background:var(--bg-sel)!important;outline:1px solid #3a5a8a}
 /* 셀 타입별 */
 .eq-na{color:var(--tx-faint)}
+.eq-td.eq-na-td{background-image:repeating-linear-gradient(135deg,rgba(128,128,128,.14) 0 4px,transparent 4px 9px)}
+.eq-na-td .eq-na{font-size:11px}
 .eq-date{color:#5a9aee;font-size:11px}
 .eq-date.overdue{color:#e84040;font-weight:600}
 .eq-pct{color:#e8a020;font-size:11px;font-weight:500}
