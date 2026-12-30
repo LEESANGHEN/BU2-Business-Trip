@@ -7,6 +7,8 @@ var _ganttScrollBootstrapped=false; // 최초 1회만 '오늘' 위치로 자동 
 function toggleTypeShow(k,v){_typeShow[k]=v;renderGantt();}
 var WPX_MAP={'week':42,'biweek':22,'month':12};
 function ganttFixedW(){var el=document.querySelector('.ghfixed');return (el&&el.offsetWidth)||455;} // 좌측 고정컬럼 실측 폭(반응형 CSS 추종)
+// 사이트의 표시 그룹: 지워진 그룹을 가리키면 '_none'(미분류)
+function _ganttGroupId(s){ return (s.groupId&&(S.groups||[]).some(function(g){return g.id===s.groupId;}))?s.groupId:'_none'; }
 function calcRange(){
   var minD=new Date(TODAY.getFullYear(),TODAY.getMonth()-1,1),maxD=new Date(TODAY.getFullYear(),TODAY.getMonth()+3,0);
   // 숨김/완료(과거) 일정까지 범위 계산에 끼면 화면엔 안 보이는데 타임라인만 옛날로 길게 늘어나서
@@ -20,6 +22,10 @@ function calcRange(){
   S.events.forEach(function(e){
     var isPast=e.date&&e.date<todayISO;
     if(!isPast||S.showHidden){all.push(e.date);}
+  });
+  S.workTasks.forEach(function(w){
+    var isPast=w.end&&w.end<todayISO;
+    if((!isPast||S.showHidden)&&w.start&&w.end){all.push(w.start);all.push(w.end);}
   });
   if(all.length){var sorted=all.map(function(d){return pd(d);}).sort(function(a,b){return a-b;});if(sorted[0]<minD)minD=new Date(sorted[0].getFullYear(),sorted[0].getMonth(),1);var mx=sorted[sorted.length-1];var mxE=new Date(mx.getFullYear(),mx.getMonth()+2,0);if(mxE>maxD)maxD=mxE;}
   return{start:minD,end:maxD};
@@ -73,15 +79,17 @@ function renderSidebar(){
 
   // 그룹별
   var groups=S.groups&&S.groups.length?S.groups:[{id:'_none',name:'사이트'}];
+  if(S.groups&&S.groups.length&&S.sites.some(function(s){return !S.groups.some(function(x){return x.id===s.groupId;});}))
+    groups=groups.concat([{id:'_none',name:'미분류'}]);
   groups.forEach(function(grp){
-    var grpSites=S.sites.filter(function(s){return (s.groupId||'_none')===grp.id;});
+    var grpSites=S.sites.filter(function(s){return _ganttGroupId(s)===grp.id;});
     if(!grpSites.length)return;
     var grpKey='g:'+grp.id;
     var grpCnt=S.schedules.filter(function(sc){
       var p=S.projects.find(function(p){return p.id===sc.projectId;});
       if(!p)return false;
       var site=S.sites.find(function(s){return s.id===p.siteId;});
-      return site&&(site.groupId||'_none')===grp.id&&_sVisible(sc);
+      return site&&_ganttGroupId(site)===grp.id&&_sVisible(sc);
     }).length;
     var collapsed=!!_ganttGrpCollapsed[grp.id];
     var lbl=document.createElement('div');
@@ -325,9 +333,9 @@ function renderGantt(){
   // 사이드바와 동일한 그룹→사이트 순서 기준으로 프로젝트 정렬
   var siteOrder={};
   var _so=0;
-  var _sideGroups=S.groups&&S.groups.length?S.groups:[{id:'_none'}];
+  var _sideGroups=S.groups&&S.groups.length?S.groups.concat([{id:'_none'}]):[{id:'_none'}];
   _sideGroups.forEach(function(grp){
-    S.sites.forEach(function(s){if((s.groupId||'_none')===grp.id)siteOrder[s.id]=_so++;});
+    S.sites.forEach(function(s){if(_ganttGroupId(s)===grp.id)siteOrder[s.id]=_so++;});
   });
   S.sites.forEach(function(s){if(siteOrder[s.id]===undefined)siteOrder[s.id]=_so++;});
   var projs=S.projects.filter(function(p){
@@ -338,7 +346,7 @@ function renderGantt(){
       if(S.filterSite.slice(0,2)==='g:'){
         var gid=S.filterSite.slice(2);
         var pSite=S.sites.find(function(s){return s.id===p.siteId;});
-        if(!pSite||(pSite.groupId||'_none')!==gid)return false;
+        if(!pSite||_ganttGroupId(pSite)!==gid)return false;
       } else if(p.siteId!==S.filterSite){return false;}
     }
     // 과거 일정도 숨김 처리 (종료일 < 오늘) + 출장일정/이벤트/작업 표시 토글
@@ -355,7 +363,7 @@ function renderGantt(){
       var isPast=e.date&&e.date<todayISO;
       return !isPast||S.showHidden;
     });
-    var hasWork=_typeShow.work&&S.workTasks.some(function(w){return w.projectId===p.id;});
+    var hasWork=_typeShow.work&&S.workTasks.some(function(w){return w.projectId===p.id&&(S.showHidden||!w.end||w.end>=todayISO);});
     return hasVisible||hasEvent||hasWork;
   }).sort(function(a,b){return (siteOrder[a.siteId]||0)-(siteOrder[b.siteId]||0);});
 
@@ -439,7 +447,7 @@ function renderGantt(){
       });
     });
   });
-  if(!_ganttScrollBootstrapped){
+  if(!_ganttScrollBootstrapped&&document.getElementById('gscroll').clientWidth>0){
     // ponytail: 400=300*4/3 이었던 기존 비율(고정컬럼+여유폭)을 보존한 상대식. 여백감이 안 맞으면 4/3 계수만 튜닝.
     document.getElementById('gscroll').scrollLeft=Math.max(0,tpx()-Math.round(ganttFixedW()*4/3));
     _ganttScrollBootstrapped=true;

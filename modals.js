@@ -20,7 +20,7 @@ function showEM(ex, exWt){
   var curProjId = ex ? ex.projectId : (exWt ? exWt.projectId : null);
   var curSiteId=null;
   if(curProjId){var _pr=S.projects.find(function(p){return p.id===curProjId;});if(_pr)curSiteId=_pr.siteId;}
-  var eso=_sitesWithProjects().map(function(s){return '<option value="'+s.id+'"'+(s.id===curSiteId?' selected':'')+'>'+s.name+'</option>';}).join('');
+  var eso=_sitesWithProjects().map(function(s){return '<option value="'+_esc(s.id)+'"'+(s.id===curSiteId?' selected':'')+'>'+_esc(s.name)+'</option>';}).join('');
   var sw=EVC.map(function(c){return '<div class="csw'+(c.id===_selCol?' sel':'')+'" style="background:'+c.bg+'" data-cid="'+c.id+'" id="sw_'+c.id+'"></div>';}).join('');
 
   var todayStr=TODAY.getFullYear()+'-'+String(TODAY.getMonth()+1).padStart(2,'0')+'-'+String(TODAY.getDate()).padStart(2,'0');
@@ -37,7 +37,7 @@ function showEM(ex, exWt){
   // ── 주요 이벤트 섹션
   html+='<div id="fe_event_sec" style="display:'+(initType==='event'?'block':'none')+'">';
   html+='<div class="fg"><label class="fl">날짜</label><input type="date" id="fe_date" value="'+(ex?ex.date:todayStr)+'"></div>';
-  html+='<div class="fg"><label class="fl">이벤트 제목</label><input type="text" id="fe_title" value="'+(ex?ex.title:'')+'" placeholder="예: 양산시작, 고객 방문"></div>';
+  html+='<div class="fg"><label class="fl">이벤트 제목</label><input type="text" id="fe_title" value="'+_esc(ex?ex.title:'')+'" placeholder="예: 양산시작, 고객 방문"></div>';
   html+='<div class="fg"><label class="fl">색상</label><div class="crow">'+sw+'</div></div>';
   html+='</div>';
 
@@ -46,14 +46,14 @@ function showEM(ex, exWt){
   var wtDays=exWt?dd(wt.start,wt.end)+' 일':'-';
   var wtDateInfo=exWt?(fmtFull(wt.start)+' → '+fmtFull(wt.end)):'';
   html+='<div id="fe_work_sec" style="display:'+(initType==='work'?'block':'none')+'">';
-  html+='<div class="fg"><label class="fl">작업 제목</label><input type="text" id="fw_title" value="'+(exWt?wt.title:'')+'" placeholder="예: 비전 파라미터 최적화, 알람 점검"></div>';
-  html+='<div class="fg"><label class="fl">그룹(라인)</label><input type="text" id="fw_group" value="'+(exWt?(wt.group||''):'')+'" placeholder="예: #5 — 같은 그룹은 같은 줄에 이어서 표시"></div>';
+  html+='<div class="fg"><label class="fl">작업 제목</label><input type="text" id="fw_title" value="'+_esc(exWt?wt.title:'')+'" placeholder="예: 비전 파라미터 최적화, 알람 점검"></div>';
+  html+='<div class="fg"><label class="fl">그룹(라인)</label><input type="text" id="fw_group" value="'+_esc(exWt?(wt.group||''):'')+'" placeholder="예: #5 — 같은 그룹은 같은 줄에 이어서 표시"></div>';
   html+='<div class="fr">'
     +'<div class="fg"><label class="fl">시작일 (YYYY-MM-DD)</label><input type="text" id="fw_start" value="'+(exWt?wt.start:todayStr)+'" maxlength="10" oninput="fmtDateInput(this);calcWD()" style="font-family:monospace;letter-spacing:1px"></div>'
     +'<div class="fg"><label class="fl">종료일 (YYYY-MM-DD)</label><input type="text" id="fw_end" value="'+(exWt?wt.end:todayStr)+'" maxlength="10" oninput="fmtDateInput(this);calcWD()" style="font-family:monospace;letter-spacing:1px"></div>'
     +'</div>';
   html+='<div class="dbox"><span id="fw_datebox" style="color:#ccc">'+wtDateInfo+'</span>'+(wtDateInfo?' &nbsp; ':'')+'기간: <span id="fw_days" style="font-weight:500">'+wtDays+'</span></div>';
-  html+='<div class="fg"><label class="fl">담당자 / 비고</label><input type="text" id="fw_note" value="'+(exWt?wt.note:'')+'" placeholder="예: 김성민, 전 라인 점검"></div>';
+  html+='<div class="fg"><label class="fl">담당자 / 비고</label><input type="text" id="fw_note" value="'+_esc(exWt?wt.note:'')+'" placeholder="예: 김성민, 전 라인 점검"></div>';
   // 작업 색상
   var sw2=EVC.map(function(c){return '<div class="csw'+(c.id===(exWt?wt.colorId||'blue':'blue')?' sel':'')+'" style="background:'+c.bg+'" data-cid="'+c.id+'" id="sww_'+c.id+'"></div>';}).join('');
   html+='<div class="fg"><label class="fl">색상</label><div class="crow" id="fw_colors">'+sw2+'</div></div>';
@@ -206,7 +206,6 @@ function _occSeqOptsHtml(sel){
 }
 function showSM(ex){
   var ie=!!ex;
-  var so=_sortedSites().map(function(s){return '<option value="'+s.id+'">'+s.name+'</option>';}).join('');
   var initialProjNames=ie?_scheduleSiblings(ex).map(function(s){var p=S.projects.find(function(pp){return pp.id===s.projectId;});return p?p.name:'';}).filter(Boolean):[];
   var curType=ie?(ex.type||'hq'):'hq';
   var typeOpts=[['hq','본사'],['outsource','외주'],['localOutsource','현지외주'],['tech','기술'],['vision','비전'],['host','호스트']].map(function(t){return '<option value="'+t[0]+'"'+(curType===t[0]?' selected':'')+'>'+t[1]+'</option>';}).join('');
@@ -214,6 +213,7 @@ function showSM(ex){
   var dateInfo=ie?(fmtFull(ex.start)+' → '+fmtFull(ex.end)):'';
   var isHidden=ie&&ex.hidden?true:false;
   var isDomestic=ie&&ex.domestic?true:false;
+  var todayIso=TODAY.getFullYear()+'-'+String(TODAY.getMonth()+1).padStart(2,'0')+'-'+String(TODAY.getDate()).padStart(2,'0');
   var html='<div class="mtit">'+(ie?'출장 일정 수정':'출장 일정 등록')+'</div>';
   // 사이트는 목록에서 고르거나 직접 입력한다. 목록에 없는 이름을 입력하면 저장할 때 사이트 관리에 자동으로 추가된다
   var grpOpts='<option value="">그룹 선택...</option>'+S.groups.map(function(g){return '<option value="'+_esc(g.id)+'">'+_esc(g.name)+'</option>';}).join('');
@@ -231,17 +231,17 @@ function showSM(ex){
   html+='<div class="fg"><label class="fl">프로젝트 (한 출장에 설비를 여러 개 함께 진행하면 + 추가로 늘리세요)</label>'
     +'<div id="f_proj_list" style="display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto;padding:4px 0"></div>'
     +'<button type="button" class="btn sm" id="f_proj_add" style="margin-top:4px">+ 추가</button></div>';
-  html+='<div class="fg"><label class="fl">업무 유형</label><input type="text" id="f_task" value="'+(ie?ex.task:'')+'" placeholder="예: 셋업, 대응, 개조"></div>';
-  html+='<div class="fg"><label class="fl">출장자 이름</label><input type="text" id="f_name" value="'+(ie?ex.name:'')+'" placeholder="이름 입력"></div>';
+  html+='<div class="fg"><label class="fl">업무 유형</label><input type="text" id="f_task" value="'+_esc(ie?ex.task:'')+'" placeholder="예: 셋업, 대응, 개조"></div>';
+  html+='<div class="fg"><label class="fl">출장자 이름</label><input type="text" id="f_name" value="'+_esc(ie?ex.name:'')+'" placeholder="이름 입력"></div>';
   html+='<div class="fg"><label class="fl">회차</label><select id="f_occSeq">'+_occSeqOptsHtml(ie?(ex.occSeq||1):1)+'</select>'
     +'<div style="font-size:10px;color:var(--tx-muted);margin-top:3px">같은 사람이 같은 프로젝트로 기간을 두고 다시 출장 가는 경우 2회차/3회차를 선택해 별도로 등록하세요.</div></div>';
   html+='<div class="fg"><label class="fl">인원 구분</label><select id="f_type">'+typeOpts+'</select></div>';
-  html+='<div class="fr"><div class="fg"><label class="fl">출발일</label><input type="date" id="f_start" value="'+(ie?ex.start:'2026-03-01')+'"></div><div class="fg"><label class="fl">복귀일</label><input type="date" id="f_end" value="'+(ie?ex.end:'2026-03-30')+'" min="'+(ie?ex.start:'2026-03-01')+'"></div></div>';
+  html+='<div class="fr"><div class="fg"><label class="fl">출발일</label><input type="date" id="f_start" value="'+(ie?ex.start:todayIso)+'"></div><div class="fg"><label class="fl">복귀일</label><input type="date" id="f_end" value="'+(ie?ex.end:todayIso)+'" min="'+(ie?ex.start:todayIso)+'"></div></div>';
   html+='<div class="dbox"><span id="f_datebox" style="color:#ccc">'+dateInfo+'</span>'+(dateInfo?' &nbsp; ':'')+'체류: <span id="f_days" style="font-weight:500">'+days+'</span></div>';
   if(ie){
     html+=_extSectionHtml(ex);
   }
-  html+='<div class="fg"><label class="fl">메모 / 비고</label><input type="text" id="f_note" value="'+(ie?ex.note:'')+'" placeholder="주의사항 등"></div>';
+  html+='<div class="fg"><label class="fl">메모 / 비고</label><input type="text" id="f_note" value="'+_esc(ie?ex.note:'')+'" placeholder="주의사항 등"></div>';
   // 그룹웨어 전자결재 해외/국내출장 품의서 문서번호 — 막대에는 표시하지 않고 이 칸에서만 본다(변경은 여러 건이면 쉼표로 구분)
   html+='<div class="fg"><label class="fl">그룹웨어 출장 품의서 (문서번호)</label>'
     +'<div class="fr" style="gap:6px">'
@@ -338,7 +338,7 @@ function _sitesWithProjects(){return _sortedSites().filter(function(s){return S.
 function _populateProjSelect(siteSelId,projSelId,curProjId){
   var sid=document.getElementById(siteSelId).value;
   var ps=S.projects.filter(function(p){return p.siteId===sid;}).sort(function(a,b){return a.name.localeCompare(b.name,'ko');});
-  document.getElementById(projSelId).innerHTML=ps.length?ps.map(function(p){return '<option value="'+p.id+'"'+(curProjId&&p.id===curProjId?' selected':'')+'>'+p.name+'</option>';}).join(''):'<option value="">해당 사이트에 프로젝트 없음</option>';
+  document.getElementById(projSelId).innerHTML=ps.length?ps.map(function(p){return '<option value="'+_esc(p.id)+'"'+(curProjId&&p.id===curProjId?' selected':'')+'>'+_esc(p.name)+'</option>';}).join(''):'<option value="">해당 사이트에 프로젝트 없음</option>';
 }
 // 프로젝트 입력 칸: 사이트에 미리 등록된 프로젝트 목록이 아니라, 출장 등록 시 이름을 직접 입력한다
 // (여러 설비를 함께 진행하면 + 추가로 칸을 늘림) — 저장 시 _resolveProjIds()가 이름으로 찾거나 새로 만든다.
@@ -421,6 +421,7 @@ function fmtDateInput(el){
   el.value=v.slice(0,10);
 }
 function calcD(){
+  if(!document.getElementById('f_start')) return;   // 창이 이미 닫힘
   var s=document.getElementById('f_start').value;
   var e=document.getElementById('f_end').value;
   var re=/^\d{4}-\d{2}-\d{2}$/;
@@ -440,6 +441,15 @@ function calcD(){
     }
   }
 }
+/* 복귀일을 직접 바꿨을 때 연장 기록(extensions)도 새 복귀일에 맞춘다 */
+function _fitExtensions(r,end){
+  if(!r.extensions||!r.extensions.length||end===r.end) return;
+  if(r.origEnd&&end<=r.origEnd){ delete r.extensions; delete r.origEnd; return; }
+  var kept=r.extensions.filter(function(e){return e.end<end;});
+  if(kept.length<r.extensions.length) kept.push(Object.assign({},r.extensions[kept.length],{end:end}));
+  else kept[kept.length-1]=Object.assign({},kept[kept.length-1],{end:end});
+  r.extensions=kept;
+}
 function saveSc(exId){
   var task=document.getElementById('f_task').value.trim();
   var name=document.getElementById('f_name').value.trim();
@@ -453,7 +463,15 @@ function saveSc(exId){
   var gwF=((document.getElementById('f_gw_first')||{}).value||'').trim();
   var gwC=((document.getElementById('f_gw_change')||{}).value||'').split(/[,，]/).map(function(s){return s.trim();}).filter(Boolean);
   var gwD=((document.getElementById('f_gw_done')||{}).value||'').trim();
-  function _gwApply(rec){ rec.gwFirst=gwF; rec.gwChanges=gwC; rec.gwDone=gwD; var all=[gwF].concat(gwC,[gwD]).filter(Boolean); rec.gwDocs=all; }
+  function _gwApply(rec){
+    // 입력 칸 밖에 연결돼 있던 문서번호(gwDocs)는 지우지 않는다
+    var shown=[rec.gwFirst].concat(rec.gwChanges||[],[rec.gwDone]);
+    var extra=(rec.gwDocs||[]).filter(function(d){return shown.indexOf(d)<0;});
+    rec.gwFirst=gwF; rec.gwChanges=gwC; rec.gwDone=gwD;
+    var all=[gwF].concat(gwC,[gwD]).filter(Boolean);
+    extra.forEach(function(d){if(all.indexOf(d)<0)all.push(d);});
+    rec.gwDocs=all;
+  }
   var dateRe=/^\d{4}-\d{2}-\d{2}$/;
   if(!_readProjectNamesFromForm().length||!task||!name||!start||!end){alert('필수 항목을 모두 입력하세요(프로젝트명을 최소 1개 입력하세요).');return;}
   if(!dateRe.test(start)||!dateRe.test(end)){alert('날짜 형식이 올바르지 않아요.\n예: 2026-04-01');return;}
@@ -468,9 +486,10 @@ function saveSc(exId){
     var batchId=ex.batchId;
     if(!batchId&&projIds.length>1) batchId=genId('sb');
     var keepIds=[];
+    var exBefore=deepCopy(ex), endChanged=(end!==exBefore.end);   // 복귀일을 안 바꿨으면 각 기록의 복귀일(연장 포함)을 유지
     siblings.forEach(function(sib){
       if(projIds.indexOf(sib.projectId)>=0){
-        sib.task=task;sib.name=name;sib.occSeq=occSeq;sib.type=type;sib.start=start;sib.end=end;sib.note=note;sib.hidden=hidden;sib.domestic=domestic;_gwApply(sib);
+        sib.task=task;sib.name=name;sib.occSeq=occSeq;sib.type=type;sib.start=start;if(endChanged){_fitExtensions(sib,end);sib.end=end;}else if(!(sib.extensions&&sib.extensions.length))sib.end=end;sib.note=note;sib.hidden=hidden;sib.domestic=domestic;_gwApply(sib);
         if(batchId)sib.batchId=batchId;
         _touch(sib);
         keepIds.push(sib.projectId);
@@ -478,7 +497,14 @@ function saveSc(exId){
     });
     projIds.forEach(function(pid){
       if(keepIds.indexOf(pid)>=0)return;
-      var rec={id:genId('s',S.schedules),projectId:pid,task:task,name:name,occSeq:occSeq,type:type,start:start,end:end,note:note,hidden:hidden,domestic:domestic};_gwApply(rec);
+      var rec={id:genId('s',S.schedules),projectId:pid,task:task,name:name,occSeq:occSeq,type:type,start:start,end:end,note:note,hidden:hidden,domestic:domestic};
+      // 프로젝트명·사이트를 바꿔 새 기록이 되어도 연장 기록과 연결 문서는 이어받는다
+      if(exBefore.gwDocs){rec.gwFirst=exBefore.gwFirst;rec.gwChanges=exBefore.gwChanges;rec.gwDone=exBefore.gwDone;rec.gwDocs=exBefore.gwDocs.slice();}
+      _gwApply(rec);
+      if(exBefore.extensions&&exBefore.extensions.length){
+        rec.origEnd=exBefore.origEnd;rec.extensions=deepCopy(exBefore.extensions);rec.end=exBefore.end;
+        if(endChanged){_fitExtensions(rec,end);rec.end=end;}
+      }
       if(batchId)rec.batchId=batchId;
       S.schedules.push(_touch(rec));
     });
@@ -500,6 +526,17 @@ function saveSc(exId){
 }
 function delSc(id){if(!confirm('이 출장 일정을 삭제할까요?'))return;S.schedules=S.schedules.filter(function(s){return s.id!==id;});_markDeletedSc(id);saveData();cm();renderAll();}
 
+/* 여러 프로젝트를 함께 간 출장(batchId)은 연장 결과를 모든 기록에 똑같이 반영한다 */
+function _syncExtensionSiblings(sc){
+  _scheduleSiblings(sc).forEach(function(s){
+    if(s.id===sc.id) return;
+    s.end=sc.end;
+    if(sc.extensions&&sc.extensions.length){ s.extensions=deepCopy(sc.extensions); s.origEnd=sc.origEnd; }
+    else { delete s.extensions; delete s.origEnd; }
+    _touch(s);
+  });
+}
+
 // 현장 연장 등록 (최대 2회) — 진행 중인 이 출장(회차) 자체를 이어서 더 머무는 경우만 다룬다.
 // 최초 계획 복귀일(origEnd)은 보존하고, 실제 복귀일(end)만 갱신한다.
 function addExtension(scheduleId){
@@ -519,6 +556,7 @@ function addExtension(scheduleId){
   sc.extensions.push({seq:sc.extensions.length+1,end:newEnd,note:note});
   sc.end=newEnd;
   _touch(sc);
+  _syncExtensionSiblings(sc);
   saveData();
   showSM(sc);
   renderAll();
@@ -553,6 +591,7 @@ function saveEditExtension(scheduleId,seq){
   sc.extensions[idx].note=note;
   if(idx===sc.extensions.length-1) sc.end=newEnd; // 마지막 연장이면 실제 복귀일도 갱신
   _touch(sc);
+  _syncExtensionSiblings(sc);
   saveData();
   _editExtSeq=null;
   showSM(sc);
@@ -571,6 +610,7 @@ function deleteExtension(scheduleId,seq){
     delete sc.origEnd;
   }
   _touch(sc);
+  _syncExtensionSiblings(sc);
   saveData();
   _editExtSeq=null;
   showSM(sc);
@@ -588,7 +628,7 @@ function showSiteM(){
     +'<div style="margin-top:10px;padding-top:8px;border-top:1px solid #2a2a34">'
     +'<div style="font-size:10px;color:#666;margin-bottom:5px">새 사이트 추가</div>'
     +'<div style="display:flex;gap:5px;margin-bottom:4px"><input type="text" id="ns_n" placeholder="사이트명" style="flex:1"><input type="color" id="ns_c" value="#1558a0" style="width:30px;padding:1px;border:1px solid #3a3a44;border-radius:4px;background:#1e1e26"></div>'
-    +'<div style="display:flex;gap:5px"><select id="ns_grpsel" style="flex:1">'+S.groups.map(function(g){return '<option value="'+g.id+'">'+g.name+'</option>';}).join('')+'</select><button class="btn sm pri" onclick="addSite()">추가</button></div>'
+    +'<div style="display:flex;gap:5px"><select id="ns_grpsel" style="flex:1">'+S.groups.map(function(g){return '<option value="'+_esc(g.id)+'">'+_esc(g.name)+'</option>';}).join('')+'</select><button class="btn sm pri" onclick="addSite()">추가</button></div>'
     +'</div></div>'
     +'</div>'
     +'<div class="mfoot"><button class="btn sm" onclick="cm()">닫기</button></div>',true);
@@ -664,6 +704,7 @@ function buildGrpSiteRows(){
       var gsel=document.createElement('select');
       gsel.title='간트차트 고객사 그룹';
       gsel.style.cssText='font-size:10px;padding:2px 3px;width:100px;color:#ccc';
+      if(_ganttGroupId(site)==='_none'){var o0=document.createElement('option');o0.value='_none';o0.textContent='미분류';o0.selected=true;gsel.appendChild(o0);}
       S.groups.forEach(function(g){var o=document.createElement('option');o.value=g.id;o.textContent=g.name;if((site.groupId||'_none')===g.id)o.selected=true;gsel.appendChild(o);});
       gsel.onchange=(function(sid){return function(){moveSiteGroup(sid,this.value);};})(site.id);
 

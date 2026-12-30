@@ -11,7 +11,7 @@
 /* ── ① 그룹웨어 페이지에서 실행되는 수집기 (북마크로 실행되므로 이 함수 안에서 모든 것이 자족적이어야 한다) ── */
 function _gwCollector(){
   (async function(){
-    var YEAR='2026';
+    var NOW_Y=new Date().getFullYear(), YEAR=String(NOW_Y);
     function clean(s){ return String(s||'').replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim(); }
     var old=document.getElementById('bu2gw'); if(old) old.remove();
     var box=document.createElement('div'); box.id='bu2gw';
@@ -47,7 +47,7 @@ function _gwCollector(){
       }
       docs=docs.filter(function(x){
         var f=clean(x.formName);
-        return (f in FORMS)&&(String(x.draftedAt).slice(0,4)===YEAR||clean(x.title).indexOf(YEAR+'-')>=0);
+        return (f in FORMS)&&([String(NOW_Y-1),YEAR].indexOf(String(x.draftedAt).slice(0,4))>=0||clean(x.title).indexOf(YEAR+'-')>=0||clean(x.title).indexOf((NOW_Y+1)+'-')>=0);
       });
       var out=[], idx=0;
       async function worker(){
@@ -231,6 +231,7 @@ function _gwRecls(r){
   if(r.external){ r.cls='external'; r.reason='BU2 기술운영1그룹 아님'; return; }
   if(r.cls==='applied') return;
   var b=_gwBlockers(r);
+  if(r.cancelled) b.unshift('취소·정정 문서 있음(직접 확인)');
   r.reason=b.join(', ');
   if(r.scId){ if(r.cls==='update'&&!r.siteId) r.cls='check'; }
   else r.cls=b.length?'check':'new';
@@ -253,7 +254,8 @@ function _gwAnalyze(json){
     if(it.status!=='COMPLETE'){ skipped.push({it:it,reason:it.status==='RETURN'?'반려':'결재 진행중'}); return; }
     if(/취소/.test(it.kind)){ skipped.push({it:it,reason:'출장 취소 문서 — 앱 일정 직접 확인',cancel:true}); return; }
     if(it.start>it.end){ skipped.push({it:it,reason:'기간 오류(취소/정정 문서로 보임) — 앱 일정 직접 확인',cancel:true}); return; }
-    if(it.end<(data.year||'2026')+'-01-01'||it.start>(data.year||'2026')+'-12-31'){ skipped.push({it:it,reason:(data.year||'2026')+'년 기간이 아님'}); return; }
+    var baseY=Number(data.year)||TODAY.getFullYear();
+    if(it.end<baseY+'-01-01'||it.start>(baseY+1)+'-12-31'){ skipped.push({it:it,reason:baseY+'~'+(baseY+1)+'년 기간이 아님'}); return; }
     usable.push(it);
   });
   // 한 출장(그룹): 같은 사람 + 같은 고객사/도시 + 기간이 겹치는 문서들을 기안 순서로 묶는다
@@ -289,8 +291,12 @@ function _gwAnalyze(json){
     // 연장 이력: 최초 계획 복귀일보다 늘어난 변경 문서의 복귀일(최대 2회)
     var ext=[], lastEnd=plan.end;
     changes.forEach(function(d){ if(d.end>lastEnd){ ext.push({seq:ext.length+1,end:d.end,note:'그룹웨어 '+(d.kind||'변경')+' '+d.docNum}); lastEnd=d.end; } });
-    if(ext.length>2) ext=ext.slice(-2).map(function(e,i){return {seq:i+1,end:e.end,note:e.note};});
     if(fin.end<=plan.end) ext=[];
+    else{
+      ext=ext.filter(function(e){return e.end<fin.end;});
+      ext.push({seq:0,end:fin.end,note:'그룹웨어 '+(fin.kind||'변경')+' '+fin.docNum});
+      ext=ext.slice(-2).map(function(e,i){return {seq:i+1,end:e.end,note:e.note};});
+    }
     var row={gi:gi,person:g.person,appName:appName,start:fin.start,end:fin.end,plan:{start:plan.start,end:plan.end},ext:ext,
       docs:g.docs,docNums:docNums,customer:first.customer,city:first.city,country:first.country,partner:first.partner||'',
       project:(g.docs.slice().reverse().find(function(d){return d.project;})||{}).project||'',
@@ -363,11 +369,17 @@ function _gwAnalyze(json){
       else if(same||covered) row.cls='match';
       else row.cls='update';
     }else row.cls='new';
+    var lastDraft=g.docs.reduce(function(mx,d){return (d.draftedAt||'')>mx?d.draftedAt:mx;},'');
+    row.cancelled=skipped.some(function(s){
+      var it=s.it; if(!s.cancel||!it||!it.people||it.people.indexOf(g.person)<0||(it.draftedAt||'')<lastDraft) return false;
+      var a=it.start<it.end?it.start:it.end, b=it.start<it.end?it.end:it.start;
+      return _gwOverlap(a,b,g.minStart,g.maxEnd);
+    });
     _gwRecls(row);
     return row;
   });
   // 앱에만 있는 2026년 일정(그룹웨어 문서와 매칭되지 않음)
-  var year=data.year||'2026';
+  var year=String(data.year||TODAY.getFullYear());
   var appOnly=S.schedules.filter(function(sc){
     return !usedAny[sc.id]&&sc.end>=year+'-01-01'&&sc.start<=year+'-12-31'&&!(sc.gwDocs&&sc.gwDocs.length);
   }).map(function(sc){
@@ -404,9 +416,11 @@ function _gwApplyRow(row){
     var sc=S.schedules.find(function(s){return s.id===row.scId;});
     if(!sc) return 'missing';
     if(row.cls==='update'||(row.cls==='check'&&row.cur&&(row.cur.start!==row.start||row.cur.end!==row.end))){
-      sc.start=row.start; sc.end=row.end;
-      if(row.ext.length){ sc.origEnd=row.plan.end; sc.extensions=row.ext.map(function(e){return {seq:e.seq,end:e.end,note:e.note};}); }
-      else if(sc.extensions&&sc.extensions.length&&sc.end<=(sc.origEnd||'')){ delete sc.extensions; delete sc.origEnd; }
+      var ns=row.start, ne=row.end;
+      if(sc.domestic){ if(sc.start<ns) ns=sc.start; if(sc.end>ne) ne=sc.end; }
+      if(row.ext.length&&!sc.domestic){ sc.origEnd=row.plan.end; sc.extensions=row.ext.map(function(e){return {seq:e.seq,end:e.end,note:e.note};}); }
+      else _fitExtensions(sc,ne);
+      sc.start=ns; sc.end=ne;
     }
     stamp(sc); _touch(sc);
     (row.sibIds||[]).forEach(function(id){ var s2=S.schedules.find(function(x){return x.id===id;}); if(s2){ stamp(s2); _touch(s2); } });
@@ -432,7 +446,7 @@ function _gwRowDone(row){ row.cls='applied'; row.selected=false; }
 
 /* ── UI ── */
 function openGwImport(){
-  var html='<div class="mtit">그룹웨어 가져오기 — 해외·국내 출장 품의서 (2026년)</div>'
+  var html='<div class="mtit">그룹웨어 가져오기 — 해외·국내 출장 품의서 ('+TODAY.getFullYear()+'년)</div>'
     +'<div id="gw_body"></div>'
     +'<div class="mfoot"><button class="btn sm pri" onclick="cm()">닫기</button></div>';
   mw(html,true);
@@ -460,7 +474,7 @@ function _gwRenderInner(){
       +'<b>1. 수집 북마크 만들기 (처음 한 번)</b><br>아래 버튼을 브라우저 <b>북마크 바로 끌어다 놓으세요.</b> (끌어서 놓기가 안 되면 <b>주소 복사</b> 후 새 북마크의 URL에 붙여넣기)<br>'
       +'<a class="btn sm pri" href="'+_esc(_gwBookmarklet())+'" onclick="alert(\'이 버튼은 클릭하지 말고 북마크 바로 끌어다 놓으세요.\');return false;" style="text-decoration:none;display:inline-block;margin:6px 6px 8px 0">BU2 출장 수집</a>'
       +'<button class="btn sm" onclick="_gwCopyBookmarklet()">주소 복사</button><br>'
-      +'<b>2. 그룹웨어에서 실행</b><br>그룹웨어(전자결재)에 로그인한 탭에서 북마크 <b>BU2 출장 수집</b>을 클릭하면 2026년 해외·국내 출장 품의서를 읽어 클립보드에 복사합니다. (제목·기간·사이트·프로젝트명·출장 목적·출장자·결재상태만 읽고, 비용·첨부·본문 전체는 가져오지 않습니다.)<br>'
+      +'<b>2. 그룹웨어에서 실행</b><br>그룹웨어(전자결재)에 로그인한 탭에서 북마크 <b>BU2 출장 수집</b>을 클릭하면 올해 해외·국내 출장 품의서를 읽어 클립보드에 복사합니다. (제목·기간·사이트·프로젝트명·출장 목적·출장자·결재상태만 읽고, 비용·첨부·본문 전체는 가져오지 않습니다.)<br>'
       +'<b>3. 여기에 붙여넣기</b></div>'
       +'<textarea id="gw_paste" placeholder="여기에 붙여넣기 (Ctrl+V)" style="width:100%;height:90px;margin:8px 0;font-size:11px"></textarea>'
       +'<div id="gw_err" style="color:var(--tx-danger,#e05a5a);font-size:12px;min-height:16px"></div>'
@@ -475,7 +489,7 @@ function _gwRenderInner(){
   h+='<div class="gw-chips">'+chip('all','전체 '+(st.rows.length-ignoredN-cnt.external),'#888')+(newDocN?chip('newdoc','NEW '+newDocN,'#e05a5a'):'')+chip('new','신규 '+cnt.new,'#4aaa70')+chip('update','수정 '+cnt.update,'#e0972e')+chip('match','일치 '+cnt.match+(cnt.applied?'(+반영됨 '+cnt.applied+')':''),'#5a9aee')
     +chip('check','확인 필요 '+cnt.check,'#e05a5a')+chip('apponly','앱에만 있음 '+st.appOnly.length,'#b39ddb')+chip('skipped','건너뜀 '+st.skipped.length,'#777')+chip('ignored','무시됨 '+ignoredN,'#777')+'</div>';
   if(st.filter==='apponly'){
-    h+='<div style="font-size:11px;color:var(--tx-muted);margin:6px 0">그룹웨어 2026년 품의서와 매칭되지 않은 앱 일정입니다(반영한 적 없는 일정). 품의서 없이 등록했거나 이름/사이트 표기가 달라 매칭되지 않은 경우입니다.</div>';
+    h+='<div style="font-size:11px;color:var(--tx-muted);margin:6px 0">그룹웨어 '+st.meta.year+'년 품의서와 매칭되지 않은 앱 일정입니다(반영한 적 없는 일정). 품의서 없이 등록했거나 이름/사이트 표기가 달라 매칭되지 않은 경우입니다.</div>';
     h+='<div class="gw-wrap"><table class="gw-tbl"><thead><tr><th>출장자</th><th>사이트</th><th>기간</th><th>숨김</th></tr></thead><tbody>'
       +(st.appOnly.map(function(a){return '<tr><td>'+_esc(a.name)+'</td><td>'+_esc(a.site)+'</td><td>'+_esc(_gwFmt(a.start,a.end))+'</td><td>'+(a.hidden?'숨김':'')+'</td></tr>';}).join('')||'<tr><td colspan="4">없음</td></tr>')+'</tbody></table></div>';
   }else if(st.filter==='skipped'){
@@ -549,7 +563,7 @@ function gwSetFilter(f){ _gwState.filter=f; _gwRender(true); }
 function _gwRow(gi){ return _gwState.rows[gi]; }
 function gwToggle(gi,on){ _gwRow(gi).selected=on; }
 function gwSelectAll(on){
-  _gwState.rows.forEach(function(r){ if(r.cls==='new'||r.cls==='update') r.selected=on&&(_gwState.filter==='all'||_gwState.filter===r.cls); });
+  _gwState.rows.forEach(function(r){ if(r.cls==='new'||r.cls==='update') r.selected=on&&!r.ignored&&!r.cancelled&&(_gwState.filter==='all'||_gwState.filter==='newdoc'&&r.isNew||_gwState.filter===r.cls); });
   _gwRender();
 }
 function gwSetSite(gi,siteId){
@@ -630,8 +644,8 @@ function gwApplySelected(){
   if(bad) alert(n+'건 반영했습니다. '+bad+'건은 사이트/프로젝트가 필요해 반영하지 못했습니다.');
 }
 function gwApplyAllSafe(){
-  var targets=_gwState.rows.filter(function(r){return (r.cls==='new'||r.cls==='update')&&r.siteId;});
-  var matches=_gwState.rows.filter(function(r){return r.cls==='match';});
+  var targets=_gwState.rows.filter(function(r){return (r.cls==='new'||r.cls==='update')&&r.siteId&&!r.ignored&&!r.cancelled;});
+  var matches=_gwState.rows.filter(function(r){return r.cls==='match'&&!r.ignored&&!r.cancelled;});
   if(!targets.length&&!matches.length){ alert('반영할 항목이 없습니다.'); return; }
   if(!confirm('신규 '+targets.filter(function(r){return r.cls==='new';}).length+'건, 수정 '+targets.filter(function(r){return r.cls==='update';}).length+'건을 반영하고, 일치 '+matches.length+'건은 문서만 연결합니다.\n확인 필요 항목은 건드리지 않습니다. 계속할까요?')) return;
   var n=0;

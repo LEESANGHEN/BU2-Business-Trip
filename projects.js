@@ -302,7 +302,7 @@ function _mpMsOptionsHtml(key){
     return html;
   }
   opts.forEach(function(o){
-    var vAttr=String(o.value).replace(/'/g,"\\'");
+    var vAttr=_esc(String(o.value).replace(/\\/g,'\\x5c').replace(/'/g,'\\x27'));
     var checked=sel.indexOf(o.value)>=0;
     html+='<label class="pm-ms-opt"><input type="checkbox" '+(checked?'checked':'')+' onchange="_mpMsToggle(\''+key+'\',\''+vAttr+'\')">'+_esc(o.label)+'</label>';
   });
@@ -868,6 +868,7 @@ function _mpAllRegions(){
 }
 function _mpRegionFieldHtml(sel){
   var opts=_mpAllRegions().map(function(r){return '<option value="'+_esc(r)+'"'+(r===sel?' selected':'')+'>'+_esc(r)+'</option>';}).join('');
+  if(!sel) opts='<option value="" selected></option>'+opts;
   return '<select id="mp_region">'+opts+'</select>'
     +'<input type="text" id="mp_region_custom" placeholder="새 지역 직접 입력 (선택)" autocomplete="off" style="margin-top:4px;width:100%">';
 }
@@ -1081,8 +1082,10 @@ function _mpReadForm(){
 function _mpAssignDates(mp,f){
   var tv=f.transferDate, sv=f.shipDate; delete f.transferDate; delete f.shipDate;
   Object.keys(f).forEach(function(k){mp[k]=f[k];});
-  if(mp.transferDateOverride) mp.transferDateOverride=tv; else mp.transferDate=tv;
-  if(mp.customerReqShipDate) mp.customerReqShipDate=sv; else mp.shipDate=sv;
+  if(!tv){ mp.transferDate=''; mp.transferDateOverride=''; }
+  else if(mp.transferDateOverride) mp.transferDateOverride=tv; else mp.transferDate=tv;
+  if(!sv){ mp.shipDate=''; mp.customerReqShipDate=''; }
+  else if(mp.customerReqShipDate) mp.customerReqShipDate=sv; else mp.shipDate=sv;
   if(mp.transferDateOverride===undefined) mp.transferDateOverride='';
   if(mp.customerReqShipDate===undefined) mp.customerReqShipDate='';
   var eS=_mpEffectiveShipDate(mp);
@@ -1153,6 +1156,7 @@ function saveAddMasterProject(){
   var f=_mpReadForm();
   if(!f.customer){alert('고객사를 입력해주세요.');return;}
   if(!_mpApplyMassProd(f,'')) return;
+  if(!f.status) f.status=(f.transferDate||f.shipDate)?'진행중':'PO 발행';
   var mp={transferDateOverride:'',customerReqShipDate:''};
   _mpAssignDates(mp,f);
   _touch(mp);
@@ -1180,6 +1184,12 @@ function delMasterProject(id){
 }
 
 /* ── 여러 프로젝트 한번에 선택/삭제 ── */
+// 선택한 뒤 필터를 바꾸면 안 보이는 행도 선택돼 있다 — 몇 건인지 알려 준다
+function _mpOffScreenNote(ids){
+  var on={}; _mpScreenRows().forEach(function(mp){on[mp.id]=true;});
+  var n=ids.filter(function(id){return !on[id];}).length;
+  return n?'\n\n⚠ 이 중 '+n+'건은 지금 화면(필터)에 보이지 않는 항목입니다.':'';
+}
 function _mpUpdateBulkBar(){
   var btn=document.getElementById('mpBulkDeleteBtn');
   if(!btn) return;
@@ -1197,6 +1207,8 @@ function hideMpSelected(){
   var ids=Object.keys(_mpSelectedIds);
   if(!ids.length) return;
   var hide=!_mpViewHidden;
+  var off=_mpOffScreenNote(ids);
+  if(off&&!confirm(ids.length+'개 항목을 '+(hide?'숨기':'숨김 해제하')+'시겠습니까?'+off))return;
   S.masterProjects.forEach(function(mp){
     if(!_mpSelectedIds[mp.id]) return;
     if(hide) mp.hidden=true; else delete mp.hidden;
@@ -1214,7 +1226,7 @@ function toggleMpHidden(id){
   _touch(mp);
   saveData(); cm();
   _mpSelectedIds={};
-  renderProjectsTab();
+  _mpRenderTabKeepScroll();
 }
 function toggleMpHiddenView(){
   _mpViewHidden=!_mpViewHidden;
@@ -1227,7 +1239,7 @@ function toggleMpRowSelect(id,checked){
 }
 // 헤더 체크박스 — 현재 필터 조건으로 화면에 보이는 행만 기준으로 전체 선택/해제한다
 function toggleMpSelectAll(checked){
-  _mpFilteredProjects().forEach(function(mp){
+  _mpScreenRows().forEach(function(mp){
     if(checked) _mpSelectedIds[mp.id]=true; else delete _mpSelectedIds[mp.id];
   });
   renderProjectsBody();
@@ -1236,7 +1248,7 @@ function toggleMpSelectAll(checked){
 function deleteMpSelected(){
   var ids=Object.keys(_mpSelectedIds);
   if(!ids.length) return;
-  if(!confirm(ids.length+'개 프로젝트 항목을 삭제하시겠습니까? 되돌릴 수 없습니다.'))return;
+  if(!confirm(ids.length+'개 프로젝트 항목을 삭제하시겠습니까? 되돌릴 수 없습니다.'+_mpOffScreenNote(ids)))return;
   ids.forEach(function(id){ _markDeleted('masterProjects',id); });
   S.masterProjects=S.masterProjects.filter(function(m){return !_mpSelectedIds[m.id];});
   _mpSelectedIds={};
@@ -1402,8 +1414,7 @@ function _mpMonthTravelers(ym){
     var siteName=(site&&site.name)||(proj?proj.siteId:'미지정');
     var key=region+'|'+siteName;
     if(!bySite[key]) bySite[key]={};
-    bySite[key][sc.name]=true;
-    allNames[sc.name]=true;
+    _homeEngSplitNames(sc.name).forEach(function(n){bySite[key][n]=true;allNames[n]=true;});
   });
   var keys=Object.keys(bySite);
   var list=keys.map(function(k,i){

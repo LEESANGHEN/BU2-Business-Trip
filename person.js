@@ -72,7 +72,7 @@ function calcTotalOverseas12M(trips, rolling12){
 // 현재 연속 국내 체류일 (기존 calcKoreaDays와 동일 로직, 이름만 명확화)
 function calcCurrentKoreaDays(trips){
   if(!trips||!trips.length) return 0;
-  var pastTrips=trips.filter(function(t){return pd(t.end)<=TODAY;});
+  var pastTrips=trips.filter(function(t){return t.region!=='국내'&&pd(t.end)<=TODAY;});   // 국내 출장은 국내 체류를 끊지 않는다
   if(!pastTrips.length) return 0;
   var lastEnd=pastTrips.reduce(function(mx,t){return pd(t.end)>pd(mx)?t.end:mx;},pastTrips[0].end);
   var onTrip=trips.some(function(t){return t.region!=='국내'&&TODAY>=pd(t.start)&&TODAY<=pd(t.end);});
@@ -97,8 +97,9 @@ function aggregatePersonTrips(){
     var city=sc.domestic?'':((site&&site.region)||'');
     var s=pd(sc.start),e=pd(sc.end);
     var status=TODAY>e?'done':(TODAY>=s?'going':'plan');
-    var key=sc.name;
-    if(!persons[key]) persons[key]={name:sc.name,type:sc.type,trips:[]};
+    String(sc.name||'').split(/[,，、]/).map(function(n){return n.trim();}).filter(Boolean).forEach(function(personName){
+    var key=personName;
+    if(!persons[key]) persons[key]={name:personName,type:sc.type,trips:[]};
     var typePri={hq:6,tech:5,vision:4,host:3,outsource:2,localOutsource:1};
     if((typePri[sc.type]||0)>(typePri[persons[key].type]||0)) persons[key].type=sc.type;
     // 출장 원래 type 기록 (인원에 복수 타입 있을 수 있음)
@@ -120,6 +121,7 @@ function aggregatePersonTrips(){
       status:status,task:sc.task,note:sc.note,
       domestic:sc.domestic||false
     });
+    });
   });
   Object.keys(persons).forEach(function(k){
     persons[k].trips.sort(function(a,b){return a.start>b.start?1:-1;});
@@ -129,8 +131,8 @@ function aggregatePersonTrips(){
 
 // rolling 12M 기준 지역별 출장일 (중복 날짜 제거)
 function calcRegionDays12M(trips, region, rolling12){
-  var set={};
-  trips.filter(function(t){return t.region===region;}).forEach(function(t){
+  var set={}, list=[].concat(region);   // 국가명 하나 또는 여러 개
+  trips.filter(function(t){return list.indexOf(t.region)>=0;}).forEach(function(t){
     var s=new Date(Math.max(pd(t.start),rolling12.start));
     var e=new Date(Math.min(pd(t.end),rolling12.end));
     if(s>e) return;
@@ -159,7 +161,7 @@ var _pmSortAsc=true;          // 정렬 방향
 var _pmTypeFilter={hq:true,outsource:true,tech:true,vision:true,host:true,localOutsource:true}; // 인원유형 체크
 var _pmHideDone=true;         // 켜면 진행중(출장중) 상태만 남기고 완료/예정은 숨김 — 기본 On
 
-function setPmFilter(f){ _pmFilter=f; renderPersonBody(); }
+function setPmFilter(f){ _pmFilter=f; if(f!=='going') _pmHideDone=false; renderPersonBody(); }   // 완료·예정·전체를 누르면 '진행중만'은 끈다
 function setPmSearch(v){
   _pmSearch=v.toLowerCase();
   renderPersonBody();
@@ -228,7 +230,7 @@ function renderPersonTab(){
   html+='<div class="pm-ctrl-bar" id="pmCtrlBar">';
   html+='<div class="pm-ctrl-group">';
   html+='<span style="font-size:11px;color:#666">🔍</span>';
-  html+='<input class="pm-search" id="pmSearchInp" type="text" placeholder="'+t('pmSearchPh')+'" autocomplete="off" oninput="setPmSearch(this.value)">';
+  html+='<input class="pm-search" id="pmSearchInp" type="text" placeholder="'+t('pmSearchPh')+'" autocomplete="off" oninput="setPmSearch(this.value)" value="'+_esc(_pmSearch)+'">';
   html+='</div>';
   html+='<div class="pm-ctrl-sep"></div>';
   html+='<div class="pm-ctrl-group">';
@@ -315,9 +317,11 @@ function _dedupTripsBySite(trips){
       }
     });
     clusters.forEach(function(c){
+      var rank={going:2,plan:1,done:0};   // 지금 나가 있는 출장을 먼저 대표로
       var rep=c.items[0];
       c.items.forEach(function(t){
-        if(t.end>rep.end||(t.end===rep.end&&t.tripTotal>rep.tripTotal)) rep=t;
+        var d=(rank[t.status]||0)-(rank[rep.status]||0);
+        if(d>0||(d===0&&(t.end>rep.end||(t.end===rep.end&&t.tripTotal>rep.tripTotal)))) rep=t;
       });
       result.push(rep);
     });
@@ -487,15 +491,14 @@ function renderPersonRow(r){
   var countryLbl=tRegion(t.region||'기타');
   var cityLbl=t.city||'-';
 
-  var nameAttr=r.name.replace(/'/g,"\\'");
   var html='<tr class="pm-person-row">';
   html+='<td><div style="display:flex;align-items:center;gap:6px">'
-    +'<span class="pm-name" style="cursor:pointer;text-decoration:underline dotted" onclick="openPersonDaysModal(\''+nameAttr+'\')" title="클릭하면 출장일수 상세 보기">'+r.name+'</span>'
+    +'<span class="pm-name" style="cursor:pointer;text-decoration:underline dotted" onclick="openPersonDaysModal(this.textContent)" title="클릭하면 출장일수 상세 보기">'+_esc(r.name)+'</span>'
     +'<span class="pm-type" style="background:'+tc+'">'+tl+'</span>'
     +'</div></td>';
   html+='<td>'+countryLbl+'</td>';
-  html+='<td>'+cityLbl+'</td>';
-  html+='<td><span class="pm-site-chip" style="background:'+t.siteColor+'"></span>'+t.siteName+'</td>';
+  html+='<td>'+_esc(cityLbl)+'</td>';
+  html+='<td><span class="pm-site-chip" style="background:'+t.siteColor+'"></span>'+_esc(t.siteName)+'</td>';
   html+='<td style="text-align:center"><span class="pm-days-big" style="font-size:15px">'+t.days+'</span><span class="pm-days-unit"> 일</span></td>';
   html+='<td style="text-align:center">'+(t.ext1Days>0?'<span style="color:#e0972e;font-weight:600">'+t.ext1Days+'일</span>':'<span style="color:var(--tx-muted)">-</span>')+'</td>';
   html+='<td style="text-align:center">'+(t.ext2Days>0?'<span style="color:#e05050;font-weight:600">'+t.ext2Days+'일</span>':'<span style="color:var(--tx-muted)">-</span>')+'</td>';

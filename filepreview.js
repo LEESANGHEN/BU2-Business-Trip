@@ -150,6 +150,13 @@ function _fpShowSvg(body,svgText){
   });
   var doc=new DOMParser().parseFromString(svgText,'image/svg+xml'), svg=doc.documentElement;
   if(!svg||svg.nodeName.toLowerCase()!=='svg'||doc.querySelector('parsererror')){ body.innerHTML='<div class="fp-msg">도면 변환 결과를 표시할 수 없습니다.</div>'; return; }
+  // 도면 파일 안의 글자가 스크립트로 실행되지 않도록 제거
+  Array.prototype.slice.call(svg.querySelectorAll('script,foreignObject')).forEach(function(n){ n.parentNode.removeChild(n); });
+  [svg].concat(Array.prototype.slice.call(svg.querySelectorAll('*'))).forEach(function(n){
+    Array.prototype.slice.call(n.attributes).forEach(function(a){
+      if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name);
+    });
+  });
   svg.removeAttribute('width'); svg.removeAttribute('height');
   svg.setAttribute('preserveAspectRatio','xMidYMid meet');
   var vb=(svg.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number);

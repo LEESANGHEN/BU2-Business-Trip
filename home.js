@@ -406,7 +406,7 @@ function _homeHighlightCardHtml(){
   var newCount=0,doneCount=0,poIssuedCount=0;
   _mpActive().forEach(function(mp){
     if(isThisMonth(_homeCreatedAt(mp))) newCount++;
-    if(mp.status==='완료'&&isThisMonth(mp.mt)) doneCount++;
+    if(mp.status==='완료'&&String(mp.massProdDate||'').slice(0,7)===y+'-'+String(mo+1).padStart(2,'0')) doneCount++;
     if(mp.status==='PO 발행'&&isThisMonth(mp.mt)) poIssuedCount++;
   });
   var suf=t('homeCountSuffix');

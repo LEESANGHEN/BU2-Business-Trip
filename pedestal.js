@@ -290,10 +290,16 @@ function _pdSearchText(row){
 // 화면에만 있는 빈 행(v숫자)을 처음 건드리는 순간 실제 행으로 만든다. 위쪽 빈 행도 같이 만들어서
 // 표시 순서(No)가 입력한 행의 위치와 어긋나지 않게 한다
 function _pdResolveRow(tr){
-  var real=_pdRowById(tr.getAttribute('data-rid'));
+  var rid=tr.getAttribute('data-rid')||'', real=_pdRowById(rid);
   if(real) return real;
+  if(!/^v\d+$/.test(rid)){ // 다른 PC에서 지운 행: 같은 위치의 다른 행에 덮어쓰지 않는다
+    alert('다른 곳에서 삭제된 행이라 저장하지 않았습니다. 목록을 새로 그립니다.'); renderPedestalBody(); return null;
+  }
   var idx=parseInt(tr.getAttribute('data-idx'),10)||0;
   var rows=_pdSortedRows();
+  if(rows.length>idx){ // 화면을 그린 뒤 다른 사람이 행을 추가했다 → 그 행에 덮어쓰지 않고 새 행을 만든다
+    var added=_pdNewRow(); tr.setAttribute('data-rid',added.id); return added;
+  }
   while(rows.length<=idx){ _pdNewRow(); rows=_pdSortedRows(); }
   // 고객사별로 묶어 보여 주므로 화면 순서와 데이터 순서가 다르다 — 화면 전용 빈 행(v숫자)만 그 번호의 실제 행에 연결한다
   document.querySelectorAll('#pdTbody tr.pd-row').forEach(function(t){
@@ -483,7 +489,7 @@ function renderPedestalBody(){
   if(filt&&_pdSortKey){
     var k=_pdSortKey, dir=_pdSortAsc?1:-1;
     items.sort(function(a,b){
-      var x=_pdCellStr(a.row,k), y=_pdCellStr(b.row,k);
+      var x=k==='equip'?_pdEquipJoin(a.row):_pdCellStr(a.row,k), y=k==='equip'?_pdEquipJoin(b.row):_pdCellStr(b.row,k);
       if(!x&&!y) return a.i-b.i;
       if(!x) return 1; if(!y) return -1; // 비어 있는 칸은 정렬 방향과 상관없이 맨 아래
       var c=x.localeCompare(y,'ko',{numeric:true});
@@ -644,6 +650,7 @@ function pdSetText(inp,key){
   if(key==='equip'){ // 설비 정보 칸 = 설비명 + 호기: 끝의 'N호기'를 떼어 unitNo로 따로 저장한다
     if(existing){ if(val===_pdEquipJoin(existing)) return; } else if(!val) return;
     var sp=_pdEquipSplit(val), rowE=_pdResolveRow(tr);
+    if(!rowE) return;
     if(!rowE.cells) rowE.cells={};
     rowE.cells.equip=sp.equip; rowE.cells.unitNo=sp.unitNo;
     _touch(rowE); saveData();
@@ -651,7 +658,7 @@ function pdSetText(inp,key){
   }
   if(existing){ var c=existing.cells&&existing.cells[key]; if(val===((typeof c==='string')?c:'')) return; }
   else if(!val) return; // 빈 행에 빈 값 → 아무 것도 안 함
-  var row=_pdResolveRow(tr);
+  var row=_pdResolveRow(tr); if(!row) return;
   if(!row.cells) row.cells={};
   row.cells[key]=val;
   _touch(row); saveData();
@@ -672,7 +679,9 @@ function _pdRegroupSoon(){
     if(!isInput||!rid) return;
     var nt=document.querySelector('#pdTbody tr.pd-row[data-rid="'+rid+'"]'); if(!nt) return;
     var nin=k?nt.querySelector('td[data-k="'+k+'"] input'):(pcol>=0&&nt.children[pcol]?nt.children[pcol].querySelector('input'):null);
-    if(nin) nin.focus();
+    if(nin) setTimeout(function(){
+      var cell=nin.closest('td'), t=(cell&&cell.querySelector('input.dt-txt'))||nin; t.focus();
+    },0);
   },0);
 }
 // 발주 번호·Pedestal 정보 칸: 입력한 글자만 cells[key][fld](no 또는 text)에 저장한다(기존 메모·파일·날짜는 건드리지 않는다)
@@ -681,7 +690,7 @@ function pdSetObj(inp,key,fld){
   var existing=_pdRowById(tr.getAttribute('data-rid'));
   if(existing){ var cur=existing.cells&&existing.cells[key]; var curV=(typeof cur==='string')?cur:((cur&&cur[fld])||''); if(val===curV) return; }
   else if(!val) return;
-  var row=_pdResolveRow(tr);
+  var row=_pdResolveRow(tr); if(!row) return;
   _pdRichCell(row,key)[fld]=val;
   _touch(row); saveData();
 }
@@ -691,7 +700,7 @@ function pdSetPart(inp,field){
   var existing=_pdRowById(tr.getAttribute('data-rid'));
   if(existing){ var cur=(_pdParts(existing)[pi]||{})[field]||''; if(val===cur) return; }
   else if(!val) return;
-  var row=_pdResolveRow(tr);
+  var row=_pdResolveRow(tr); if(!row) return;
   var parts=_pdEnsureParts(row);
   if(!parts[pi]) return;
   parts[pi][field]=val;
@@ -735,7 +744,7 @@ function pdDeleteRow(btn){
 
 /* ── 프로젝트 관리 데이터와 연결 (여러 개 묶기 가능) ── */
 function openPedestalLink(td){
-  var row=_pdResolveRow(td.closest('tr'));
+  var row=_pdResolveRow(td.closest('tr')); if(!row) return;
   _pdModal={rowId:row.id,key:'__link'};
   var html='<div class="mtit">프로젝트 관리 데이터와 연결</div>'
     +'<div style="font-size:11px;color:var(--tx-muted);margin-bottom:8px">같은 발주로 묶을 설비를 모두 체크하세요. 고객사 / 사이트 / 설비 정보는 체크한 프로젝트에 맞춰 자동으로 채워집니다(이미 입력한 값은 덮어씁니다). 모두 해제하면 자동으로 채워진 이 3개 항목도 함께 지워집니다.</div>'
@@ -861,7 +870,7 @@ function _pdDocFieldsHtml(c){
 }
 function openPedestalCell(td,key){
   var tr=td.closest('tr');
-  var row=_pdResolveRow(tr);
+  var row=_pdResolveRow(tr); if(!row) return;
   var col=_pdColByKey(key);
   _pdModal={rowId:row.id,key:key};
   var no=tr.getAttribute('data-no')||((parseInt(tr.getAttribute('data-idx'),10)||0)+1);

@@ -450,8 +450,8 @@ function _buildPersonSheet(wb){
     var p=allPersons[name];
     var loc=getCurrentLocation(p.trips);
     var status=loc.onTrip?'출장중 ('+loc.siteName+')':'국내';
-    var americas=calcRegionDays12M(p.trips,'americas',rolling12);
-    var europe=calcRegionDays12M(p.trips,'europe',rolling12);
+    var americas=calcRegionDays12M(p.trips,['미국','캐나다','멕시코','브라질'],rolling12);
+    var europe=calcRegionDays12M(p.trips,['오스트리아','독일','프랑스','이탈리아','영국','네덜란드','벨기에','스위스','스페인','스웨덴','폴란드','체코','헝가리','슬로바키아'],rolling12);
     var total=calcTotalOverseas12M(p.trips,rolling12);
     var korCur=calcCurrentKoreaDays(p.trips);
     var b1Risk=americas>=150?'위험':americas>=100?'주의':'안전';

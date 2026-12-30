@@ -42,6 +42,10 @@ function _mpbRowFromProject(mp){
   var r={};
   MPB_COLS.forEach(function(c){
     if(c.k==='serial') r[c.k]='';
+    else if(c.k==='transferDate') r[c.k]=_mpEffectiveTransferDate(mp)||'';   // 변경된 일정이 있으면 그 날짜를 복제
+    else if(c.k==='shipDate') r[c.k]=_mpEffectiveShipDate(mp)||'';
+    else if(c.k==='setupDone') r[c.k]='';                                      // 저장할 때 출하일 3일 전으로 다시 계산
+    else if(c.k==='status') r[c.k]=mp.status==='완료'?'진행중':(mp.status||'');
     else r[c.k]=c.inc?_mpbIncUnit(mp[c.k]):(mp[c.k]||'');
   });
   return r;
@@ -130,14 +134,15 @@ function mpbPaste(e,inp){
   var r0=parseInt(inp.getAttribute('data-r'),10), c0=parseInt(inp.getAttribute('data-c'),10);
   var lines=text.replace(/\r/g,'').replace(/\n+$/,'').split('\n').map(function(l){return l.split('\t');});
   var single=lines.length===1&&lines[0].length===1;
-  if(single&&MPB_COLS[c0].t!=='date') return;
+  var toDate=function(v){ return (window.dtParse&&window.dtParse(v))||_mpbNormDate(v); };
+  if(single&&(MPB_COLS[c0].t!=='date'||!toDate(text.trim()))) return;   // 읽지 못한 날짜는 입력칸의 기본 붙여넣기에 맡긴다
   e.preventDefault();
   lines.forEach(function(cells,i){
     var r=r0+i; if(r>=100) return;
     while(_mpbRows.length<=r) _mpbRows.push(_mpbNewRow(_mpbRows[_mpbRows.length-1]));
     cells.forEach(function(val,j){
       var c=MPB_COLS[c0+j]; if(!c) return;
-      _mpbRows[r][c.k]=c.t==='date'?_mpbNormDate(val):val.trim();
+      _mpbRows[r][c.k]=c.t==='date'?toDate(val.trim()):val.trim();
     });
   });
   mpbRender();
@@ -161,6 +166,7 @@ function saveBatchMasterProject(){
       setupDone:row.setupDone,setupManager:'',setupLocation:row.setupLocation,
       shipDate:row.shipDate,customerReqShipDate:'',transferDate:row.transferDate,transferDateOverride:'',status:row.status};
     if(!f.setupDone&&(f.customerReqShipDate||f.shipDate)) f.setupDone=_addDaysStr(f.customerReqShipDate||f.shipDate,-_MP_DONE_LEAD); // 셋업 완료일 기본값 = 출하일 3일 전
+    if(!f.status) f.status=(f.transferDate||f.shipDate)?'진행중':'PO 발행';
     var mp=_touch(f); mp.id=_mpId();
     S.masterProjects.push(mp); made.push(mp);
   });

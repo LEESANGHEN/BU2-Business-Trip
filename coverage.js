@@ -100,8 +100,9 @@ function _covEvents(){
       out.push({t:T,u:list.some(function(h){return h.u;}),mp:mp,list:list,gb:gb,ga:ga,kind:kind});
     });
     var made=_homeCreatedAt(mp);
-    if(made&&made>baseEnd&&curT&&curS&&(!_covM3()||curS>=COV_START)&&_covDays(curT,curS)<COV_NEED)
-      out.push({t:made,u:false,mp:mp,list:[],gb:null,ga:_covDays(curT,curS)-COV_NEED,kind:'add'});
+    var t0=made?_covAt(mp,'transfer',made,curT):'', s0=made?_covAt(mp,'ship',made,curS):'';
+    if(made&&made>baseEnd&&t0&&s0&&(!_covM3()||s0>=COV_START)&&_covDays(t0,s0)<COV_NEED)
+      out.push({t:made,u:false,mp:mp,list:[],gb:null,ga:_covDays(t0,s0)-COV_NEED,kind:'add'});
   });
   // 시점을 아는 것부터 최신순, '시점 미상'은 뒤에
   return out.sort(function(a,b){return (a.u?1:0)-(b.u?1:0)||b.t-a.t||a.ga-b.ga;});

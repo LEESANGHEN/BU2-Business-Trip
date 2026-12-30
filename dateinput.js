@@ -30,7 +30,7 @@
     var st=el.getAttribute('style'); if(st) wrap.setAttribute('style',st);
     var txt=document.createElement('input'); txt.type='text';
     txt.className='dt-txt'+(el.className?' '+el.className:'');
-    txt.placeholder='YYYY-MM-DD'; txt.maxLength=10; txt.setAttribute('inputmode','numeric'); txt.autocomplete='off';
+    txt.placeholder='YYYY-MM-DD'; txt.maxLength=16; txt.setAttribute('inputmode','numeric'); txt.autocomplete='off';
     txt.title='직접 입력(예: 20261027, 26.10.27) 또는 오른쪽 달력 버튼으로 선택';
     var btn=document.createElement('button'); btn.type='button'; btn.className='dt-btn'; btn.tabIndex=-1;
     btn.title='달력에서 선택'; btn.innerHTML='&#128197;';
