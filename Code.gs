@@ -55,6 +55,20 @@ function _getSheet_() {
   return sh;
 }
 
+// JSON 문자열을 셀 크기로 나눈다. 조각이 = + - ' 로 시작하면 시트가 수식·서식 표시로 해석해
+// 데이터가 깨지므로 그런 글자에서는 나누지 않는다
+function _chunk_(raw) {
+  var rows = [], i = 0;
+  while (i < raw.length) {
+    var end = Math.min(i + CHUNK_SIZE, raw.length);
+    while (end < raw.length && end > i + 1 && "=+-'".indexOf(raw.charAt(end)) >= 0) end--;
+    rows.push([raw.substring(i, end)]);
+    i = end;
+  }
+  if (!rows.length) rows.push(['']);
+  return rows;
+}
+
 function _readState_() {
   var sh = _getSheet_();
   var lastRow = sh.getLastRow();
@@ -65,18 +79,16 @@ function _readState_() {
   try {
     return JSON.parse(raw);
   } catch (e) {
-    return {};
+    // 빈 값으로 넘기면 다음 저장이 서버 데이터를 통째로 덮어쓰므로 저장·읽기를 중단한다
+    // (복구: Google 시트 [파일] > [버전 기록])
+    throw new Error('저장 데이터를 해석하지 못해 중단했습니다: ' + e.message);
   }
 }
 
 function _writeState_(obj) {
   var sh = _getSheet_();
   var raw = JSON.stringify(obj);
-  var rows = [];
-  for (var i = 0; i < raw.length; i += CHUNK_SIZE) {
-    rows.push([raw.substring(i, i + CHUNK_SIZE)]);
-  }
-  if (!rows.length) rows.push(['']);
+  var rows = _chunk_(raw);
   // 먼저 비우지 않고 덮어쓴 뒤 남는 행만 지운다(중간에 실패해도 시트가 빈 상태로 남지 않게)
   var lastRow = sh.getLastRow();
   sh.getRange(1, 1, rows.length, 1).setValues(rows);
@@ -182,11 +194,7 @@ function _writeBu1_(obj) {
   var sh = _getBu1Sheet_();
   sh.clearContents();
   var raw = JSON.stringify(obj);
-  var rows = [];
-  for (var i = 0; i < raw.length; i += CHUNK_SIZE) {
-    rows.push([raw.substring(i, i + CHUNK_SIZE)]);
-  }
-  if (!rows.length) rows.push(['']);
+  var rows = _chunk_(raw);
   sh.getRange(1, 1, rows.length, 1).setValues(rows);
 }
 
@@ -215,11 +223,7 @@ function _writeBsm_(obj) {
   var sh = _getBsmSheet_();
   sh.clearContents();
   var raw = JSON.stringify(obj);
-  var rows = [];
-  for (var i = 0; i < raw.length; i += CHUNK_SIZE) {
-    rows.push([raw.substring(i, i + CHUNK_SIZE)]);
-  }
-  if (!rows.length) rows.push(['']);
+  var rows = _chunk_(raw);
   sh.getRange(1, 1, rows.length, 1).setValues(rows);
 }
 
@@ -248,11 +252,7 @@ function _writeBu3_(obj) {
   var sh = _getBu3Sheet_();
   sh.clearContents();
   var raw = JSON.stringify(obj);
-  var rows = [];
-  for (var i = 0; i < raw.length; i += CHUNK_SIZE) {
-    rows.push([raw.substring(i, i + CHUNK_SIZE)]);
-  }
-  if (!rows.length) rows.push(['']);
+  var rows = _chunk_(raw);
   sh.getRange(1, 1, rows.length, 1).setValues(rows);
 }
 
