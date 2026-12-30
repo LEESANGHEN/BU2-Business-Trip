@@ -23,7 +23,7 @@ function _eqLocKeyOf(str){
 // skipKey로 지정한 필터 하나는 빼고 나머지만 적용(칩에 붙는 개수 계산용). 같은 필터 안에서 여러 값을 켜면 OR, 서로 다른 필터끼리는 AND
 function _eqPassExcept(u,skipKey){
   if(skipKey!=='site'&&_eqMS.site.length&&_eqMS.site.indexOf(u.siteId)<0) return false;
-  if(skipKey!=='region'&&_eqMS.region.length){ var s=_eqSite(u.siteId); if(!s||_eqMS.region.indexOf(s.country||'기타')<0) return false; }
+  if(skipKey!=='region'&&_eqMS.region.length&&_eqMS.region.indexOf(_eqRegionOf(u))<0) return false;
   if(skipKey!=='line'&&_eqMS.line.length&&_eqMS.line.indexOf((u.lineName||'').trim())<0) return false;
   if(skipKey!=='loc'&&_eqMS.loc.length&&_eqMS.loc.indexOf(_eqLocKeyOf(u.autoLoc))<0) return false;
   return true;
@@ -168,6 +168,11 @@ function _eqSite(siteId){
   var name=u.autoCustomer||siteId.slice(3)||'미지정';
   var h=0; for(var i=0;i<name.length;i++) h=(h*31+name.charCodeAt(i))>>>0;
   return {id:siteId,name:name,country:u.autoRegion||'기타',color:_EQ_AUTO_COLORS[h%_EQ_AUTO_COLORS.length],virtual:true};
+}
+// 호기의 국가: 자동 생성 행(가상 사이트=고객사)은 호기마다 다를 수 있어 호기 값을 쓴다
+function _eqRegionOf(u){
+  if(_eqIsVirtualSiteId(u.siteId)) return u.autoRegion||'기타';
+  var s=_eqSite(u.siteId); return s?(s.country||'기타'):'';
 }
 function _eqLocalToday(){
   var d=new Date();
@@ -429,7 +434,7 @@ var _EQ_MS_DEFS={
 // 필터 값 하나를 다른 필터와 독립적으로 뽑는다(칩 개수 계산용)
 function _eqUnitKeyVal(u,key){
   if(key==='site') return u.siteId;
-  if(key==='region'){ var s=_eqSite(u.siteId); return s?(s.country||'기타'):''; }
+  if(key==='region') return _eqRegionOf(u);
   if(key==='line') return (u.lineName||'').trim();
   return _eqLocKeyOf(u.autoLoc);
 }
@@ -507,6 +512,7 @@ function renderEquipFilterBar(){
 function _equipSiteMatchesFilter(siteId){
   if(_eqMS.site.length&&_eqMS.site.indexOf(siteId)<0) return false;
   if(_eqMS.region.length){
+    if(_eqIsVirtualSiteId(siteId)) return S.equipUnits.some(function(u){return u.siteId===siteId&&_eqMS.region.indexOf(_eqRegionOf(u))>=0;});
     var s=_eqSite(siteId);
     if(!s||_eqMS.region.indexOf(s.country||'기타')<0) return false;
   }
@@ -546,9 +552,12 @@ function fixEquipStickyOffsets(){
 
 /* ── 메인 렌더 진입점 ── */
 function renderEquipTab(){
-  if(syncEquipFromMasterProjects()) saveData();   // 이관일 D-2가 된 프로젝트의 호기 행 자동 생성
-  _migrateEquipCells();
-  _migrateEquipProjectManagers();
+  // 자동 생성·형식 변환은 서버 데이터를 받은 뒤에만 한다(낡은 캐시로 만들어 저장하면 다른 사람의 입력을 덮어쓴다)
+  if(S._serverLoaded){
+    if(syncEquipFromMasterProjects()) saveData();   // 이관일 D-2가 된 프로젝트의 호기 행 자동 생성
+    _migrateEquipCells();
+    _migrateEquipProjectManagers();
+  }
   renderEquipFilterBar();
   renderEquipGrid();
   // "완료 보기" 버튼 상태 동기화(다른 탭의 완료 보기 버튼과 같은 표기: 켜면 "완료 숨기기" + 강조색)
@@ -564,7 +573,7 @@ function _equipCellInner(cell){
   }
   var pct=parseFloat(cell.percent)||0;
   var isDone=pct>=100;
-  var today=TODAY.toISOString().slice(0,10);
+  var today=_eqLocalToday();
   var isOver=cell.planDate&&cell.planDate<today&&!isDone;
   var html='';
   // %는 입력하지 않는다 — 완료를 체크하면 "완료 ✓"와 완료일만 보이고, 완료 전에는 시작 예정일만 보인다
@@ -633,7 +642,8 @@ function showMemoTooltip(el){
     tt.className='eq-memo-tooltip-fixed';
     document.body.appendChild(tt);
   }
-  tt.innerHTML=memo.replace(/\n/g,'<br>');
+  tt.textContent=memo;
+  tt.style.whiteSpace='pre-wrap';
   tt.style.display='block';
   var rect=el.getBoundingClientRect();
   var top=rect.bottom+4;
@@ -679,7 +689,7 @@ function _renderEquipUnitHtml(unit,idx,e,msDateItem,scrollItems){
   var html='<tr class="'+rowCls+'">';
   html+='<td class="eq-td-fix eq-col-line'+(e?' editable':'')+'" style="left:0;min-width:0;'+(e?'white-space:nowrap;':'')+'text-align:left"'
     +(e?' onclick="openEditEquipUnit(\''+unit.id+'\')">':'>')
-    +(unit.lineName||'')+'</td>';
+    +_esc(unit.lineName||'')+'</td>';
   // 프로젝트 없는 사이트 직속 호기에만 유형 배지 표시 (프로젝트 호기는 프로젝트 행에서 표시)
   var isNoProj=!(unit.equipProjectId&&(S.equipProjects||[]).find(function(p){return p.id===unit.equipProjectId;}));
   var uType=isNoProj?(calcUnitActivePhase(unit)||unit.unitType||'납품셋업'):null;
@@ -692,7 +702,7 @@ function _renderEquipUnitHtml(unit,idx,e,msDateItem,scrollItems){
   html+='<td class="eq-td-fix eq-col-unit'+(e?' editable':'')+'"'
     +' style="left:0;border-right:2px solid var(--bd-strong);font-weight:500;'+unitBg+'"'
     +(e?' onclick="openEditEquipUnit(\''+unit.id+'\')"':'')+'>'
-    +uTypeBadge+(unit.unitName||'')+pctBar+_equipScheduleInfoHtml(unit)
+    +uTypeBadge+_esc(unit.unitName||'')+pctBar+_equipScheduleInfoHtml(unit)
     +(typeof eqrUnitToolsHtml==='function'?eqrUnitToolsHtml(unit):'')+'</td>';
   // 고정 열은 라인·호기 2개뿐(양산시작·메모 열은 제거함)
   scrollItems.forEach(function(item){
@@ -713,7 +723,7 @@ function renderEquipGrid(){
   var el=document.getElementById('eqGrid');
   if(!el) return;
 
-  _migrateEquipCells();
+  if(S._serverLoaded) _migrateEquipCells();
   var items=_sortedEquipItemsGrouped();
   var groupSeq=[];
   items.forEach(function(i){var g=i.groupName||'';if(groupSeq.indexOf(g)<0)groupSeq.push(g);});
@@ -769,11 +779,11 @@ function renderEquipGrid(){
     // 그룹이 하나뿐이면(지금은 "본사 셋업"만 있음) 열마다 그룹명을 반복해서 보여줄 필요가 없어 표시하지 않는다.
     // 그룹이 둘 이상이 되면 구분을 위해 다시 표시된다
     if(g&&groupSeq.length>1){
-      groupLbl='<div style="font-size:8px;color:#534AB7;margin-bottom:2px;letter-spacing:.04em">'+g+'</div>';
+      groupLbl='<div style="font-size:8px;color:#534AB7;margin-bottom:2px;letter-spacing:.04em">'+_esc(g)+'</div>';
       if(e&&isGroupStart){
         var gIdx=groupSeq.indexOf(g);
         var gIsFirst=(gIdx<=0),gIsLast=(gIdx>=groupSeq.length-1);
-        groupLbl='<div style="font-size:8px;color:#534AB7;margin-bottom:2px;letter-spacing:.04em">'+g
+        groupLbl='<div style="font-size:8px;color:#534AB7;margin-bottom:2px;letter-spacing:.04em">'+_esc(g)
           +(gIsFirst?'':' <button class="eq-item-edit-btn" title="그룹 전체 위로 이동" style="width:auto;padding:0 3px;display:inline-block;font-size:8px" onclick="moveEquipGroup(\''+g.replace(/'/g,"\\'")+'\',-1)">◀그룹</button>')
           +(gIsLast?'':' <button class="eq-item-edit-btn" title="그룹 전체 아래로 이동" style="width:auto;padding:0 3px;display:inline-block;font-size:8px" onclick="moveEquipGroup(\''+g.replace(/'/g,"\\'")+'\',1)">그룹▶</button>')
           +'</div>';
@@ -785,7 +795,7 @@ function renderEquipGrid(){
       var isFirst=(itemIdx===0),isLast=(itemIdx===scrollItems.length-1);
       hdrRow+='<th class="eq-th" style="padding:3px 5px;'+borderLeft+'white-space:normal;max-width:100px">'
         +groupLbl
-        +'<div style="word-break:break-word">'+item.name+'</div>'
+        +'<div style="word-break:break-word">'+_esc(item.name)+'</div>'
         +'<div style="display:flex;gap:2px;margin-top:3px;justify-content:center;flex-wrap:wrap">'
         +(isFirst?'':'<button class="eq-item-edit-btn" style="width:auto;padding:1px 5px;display:inline-block" onclick="moveEquipItem(\''+item.id+'\',-1)">↑</button>')
         +(isLast?'':'<button class="eq-item-edit-btn" style="width:auto;padding:1px 5px;display:inline-block" onclick="moveEquipItem(\''+item.id+'\',1)">↓</button>')
@@ -793,7 +803,7 @@ function renderEquipGrid(){
         +'<button class="eq-item-edit-btn" style="width:auto;padding:1px 5px;display:inline-block;color:#c04040;border-color:#7a1010" onclick="openDelEquipItem(\''+item.id+'\')">삭제</button>'
         +'</div></th>';
     } else {
-      hdrRow+='<th class="eq-th" style="'+borderLeft+'white-space:normal;max-width:100px">'+groupLbl+item.name+'</th>';
+      hdrRow+='<th class="eq-th" style="'+borderLeft+'white-space:normal;max-width:100px">'+groupLbl+_esc(item.name)+'</th>';
     }
   });
   if(e) hdrRow+='<th class="eq-th">관리</th>';
@@ -804,7 +814,7 @@ function renderEquipGrid(){
   siteIds.forEach(function(siteId){
     var site=_eqSite(siteId);
     if(!site) return; // 삭제된 사이트는 표시하지 않음
-    var siteName=site.name;
+    var siteName=_esc(site.name);
     var siteColor=site.color;
     var siteUnits=allUnits.filter(function(u){return u.siteId===siteId;});
     // 사이트 전체 진행률은 표시하지 않는다. 설비가 1대 이상 있는 사이트만 접고 펼 수 있다(접으면 호기 행이 숨는다)
@@ -900,14 +910,14 @@ function openEquipCellEdit(unitId,itemId){
   var isNa=!!(raw&&cell.na)&&_eqCanNa(item);
 
   mw('<div class="mtit">셀 편집</div>'
-    +'<div style="font-size:11px;color:#888;margin-bottom:14px">'+item.name+'</div>'
+    +'<div style="font-size:11px;color:#888;margin-bottom:14px">'+_esc(item.name)+'</div>'
     +'<div id="eq_fields_wrap">'
     +'<label class="chkrow" style="margin:4px 0 10px"><input type="checkbox" id="eq_done"'+((parseFloat(cell.percent)||0)>=100?' checked':'')+' onchange="equipCellDoneChange()"> 완료</label>'
     +(_eqCanNa(item)?'<label class="chkrow" style="margin:0 0 10px"><input type="checkbox" id="eq_na"'+(isNa?' checked':'')+' onchange="equipCellNaChange()"> 해당 없음 — 이 설비에는 없는 항목 (진행률 계산에서 제외)</label>':'')
     +'<div class="fg" id="eq_doneDate_wrap" style="'+((parseFloat(cell.percent)||0)>=100?'':'display:none')+'"><label class="fl">완료일 — 완료를 체크하면 오늘 날짜가 들어가며, 직접 바꿀 수 있습니다</label>'
     +'<input type="date" id="eq_doneDate" value="'+((parseFloat(cell.percent)||0)>=100?(cell.doneDate||''):'')+'" style="width:100%"></div>'
     +'<div class="fg"><label class="fl">특이사항 (선택) — 마우스를 올리면 셀에서 바로 확인 가능</label>'
-    +'<textarea id="eq_note" rows="8" placeholder="예: 부품 입고 지연으로 일정 연기" style="width:100%;resize:vertical;background:var(--bg-input);color:var(--tx-primary);border:1px solid var(--bd-main);border-radius:4px;padding:6px;font-size:12px">'+(cell.note||'')+'</textarea></div>'
+    +'<textarea id="eq_note" rows="8" placeholder="예: 부품 입고 지연으로 일정 연기" style="width:100%;resize:vertical;background:var(--bg-input);color:var(--tx-primary);border:1px solid var(--bd-main);border-radius:4px;padding:6px;font-size:12px">'+_esc(cell.note||'')+'</textarea></div>'
     +'</div>'
     +'<div class="mfoot">'
     +'<button class="btn sm" onclick="cm()">취소</button>'
@@ -954,12 +964,12 @@ function saveEquipCell(unitId,itemId){
     var d=new Date();
     doneDate=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   }
-  var cell={na:isNa,planDate:old.planDate||'',percent:isDone?100:0,doneDate:doneDate,note:note};
+  var cell={na:isNa,planDate:old.planDate||'',percent:isDone?100:0,doneDate:doneDate,note:note,mt:Date.now()};
   if(!unit.cells) unit.cells={};
   unit.cells[itemId]=cell;
   unit.cellsMt=Date.now();
   _touch(unit);
-  saveData();cm();renderEquipGrid();
+  saveData();cm();renderEquipFilterBar();renderEquipGrid();
 }
 
 /* ── 1주일 에이징 칸: 완료 체크 대신 기간을 넣는다 ── */
@@ -999,7 +1009,7 @@ function _eqAgingError(s,e,fullCell){
 function _eqFullRunItem(){ return S.equipItems.find(function(i){return i.name==='Full Run Test'&&(i.groupName||'')==='본사 셋업';}); }
 function _eqAgingCell(s,e,note){
   var done=_eqAgingDone({agStart:s,agEnd:e});
-  return {na:false,planDate:'',percent:done?100:0,doneDate:done?e:'',note:note||'',agStart:s||'',agEnd:e||''};
+  return {na:false,planDate:'',percent:done?100:0,doneDate:done?e:'',note:note||'',agStart:s||'',agEnd:e||'',mt:Date.now()};
 }
 function saveEquipAging(unitId){
   var unit=S.equipUnits.find(function(u){return u.id===unitId;});
@@ -1015,7 +1025,7 @@ function saveEquipAging(unitId){
   unit.cells[_EQ_AGING_ID]=_eqAgingCell(s,e,document.getElementById('eq_note').value.trim());
   unit.cellsMt=Date.now();
   _touch(unit);
-  saveData();cm();renderEquipGrid();
+  saveData();cm();renderEquipFilterBar();renderEquipGrid();
 }
 
 /* ── 호기 메모 편집 ── */
@@ -1024,7 +1034,7 @@ function openEditUnitMemo(unitId){
   if(!unit) return;
   var memo=unit.memo||'';
   mw('<div class="mtit">호기 메모</div>'
-    +'<div style="font-size:11px;color:#888;margin-bottom:10px">'+unit.unitName+'</div>'
+    +'<div style="font-size:11px;color:#888;margin-bottom:10px">'+_esc(unit.unitName)+'</div>'
     +'<div class="fg"><label class="fl">메모 내용</label>'
     +'<textarea id="eq_memo_text" rows="4" style="width:100%;resize:vertical;background:var(--bg-input);'
     +'color:var(--tx-primary);border:1px solid var(--bd-main);border-radius:4px;padding:6px;font-size:12px">'
@@ -1042,7 +1052,7 @@ function saveUnitMemo(unitId,clear){
   if(!unit) return;
   unit.memo=clear?'':(document.getElementById('eq_memo_text').value.trim());
   _touch(unit);
-  saveData();cm();renderEquipGrid();
+  saveData();cm();renderEquipFilterBar();renderEquipGrid();
 }
 
 /* ── 프로젝트 CRUD ── */
@@ -1066,7 +1076,7 @@ function openAddEquipProject(){
   ensureEquipSiteOrder();
   var available=S.sites.filter(function(s){return S.equipSiteOrder.indexOf(s.id)>=0;});
   if(!available.length){alert('먼저 사이트를 추가해주세요.');return;}
-  var opts=available.map(function(s){return '<option value="'+s.id+'">'+s.name+'</option>';}).join('');
+  var opts=available.map(function(s){return '<option value="'+_esc(s.id)+'">'+_esc(s.name)+'</option>';}).join('');
   mw('<div class="mtit">프로젝트 추가</div>'
     +'<div class="fg"><label class="fl">사이트</label>'
     +'<select id="eq_proj_site">'+opts+'</select></div>'
@@ -1136,7 +1146,7 @@ function openAddEquipSite(){
   var available=S.sites.filter(function(s){return S.equipSiteOrder.indexOf(s.id)<0;});
   if(!available.length){alert('모든 사이트가 이미 추가되어 있습니다.');return;}
   var opts=available.map(function(s){
-    return '<option value="'+s.id+'">'+s.name+'</option>';
+    return '<option value="'+_esc(s.id)+'">'+_esc(s.name)+'</option>';
   }).join('');
   mw('<div class="mtit">사이트 추가</div>'
     +'<div class="fg"><label class="fl">사이트 선택</label>'
@@ -1160,14 +1170,14 @@ function _equipProjOpts(siteId, selectedId){
   var projs=S.equipProjects.filter(function(p){return p.siteId===siteId;});
   if(!projs.length) return '';
   return '<option value=""'+(selectedId?'':' selected')+'>없음</option>'
-    +projs.map(function(p){return '<option value="'+p.id+'"'+(p.id===selectedId?' selected':'')+'>'+p.name+'</option>';}).join('');
+    +projs.map(function(p){return '<option value="'+p.id+'"'+(p.id===selectedId?' selected':'')+'>'+_esc(p.name)+'</option>';}).join('');
 }
 function openAddEquipUnit(){
   ensureEquipSiteOrder();
   var available=S.sites.filter(function(s){return S.equipSiteOrder.indexOf(s.id)>=0;});
   if(!available.length){alert('먼저 사이트를 추가해주세요.');return;}
   var firstSiteId=available[0].id;
-  var opts=available.map(function(s){return '<option value="'+s.id+'">'+s.name+'</option>';}).join('');
+  var opts=available.map(function(s){return '<option value="'+_esc(s.id)+'">'+_esc(s.name)+'</option>';}).join('');
   var projOpts=_equipProjOpts(firstSiteId,'');
   mw('<div class="mtit">호기 추가</div>'
     +'<div class="fg"><label class="fl">사이트</label>'
@@ -1331,7 +1341,7 @@ function openAddEquipItem(){
   mw('<div class="mtit">공정 항목 추가</div>'
     +'<div class="fg"><label class="fl">항목명</label>'
     +'<input type="text" id="eq_item_name" placeholder="예: Final Check"></div>'
-    +_buildEquipGroupPickerHtml('')
+    +_buildEquipGroupPickerHtml(_equipGroupSeq().length===1?_equipGroupSeq()[0]:'')
     +_buildSiteCheckboxesHtml(null)
     +'<div class="mfoot">'
     +'<button class="btn sm" onclick="cm()">취소</button>'
@@ -1363,7 +1373,7 @@ function openEditEquipItem(itemId){
   if(!item) return;
   mw('<div class="mtit">항목 수정</div>'
     +'<div class="fg"><label class="fl">항목명</label>'
-    +'<input type="text" id="eq_edit_name" value="'+item.name+'"></div>'
+    +'<input type="text" id="eq_edit_name" value="'+_esc(item.name)+'"></div>'
     +_buildEquipGroupPickerHtml(item.groupName||'')
     +_buildSiteCheckboxesHtml(item.siteIds||[])
     +'<div class="fg"><label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="eq_edit_hidden"'+(item.hidden?' checked':'')+'> 화면에서 숨김 (보기 모드에서 이 열을 표시하지 않음, 데이터는 그대로)</label></div>'
@@ -1402,7 +1412,7 @@ function openDelEquipItem(itemId){
   if(!item) return;
   mw('<div class="mtit">항목 삭제</div>'
     +'<div style="background:var(--bg-danger,#2a0a0a);border:1px solid var(--bd-danger,#7a1010);border-radius:5px;padding:10px 12px;font-size:12px;color:#e84040;margin-bottom:16px">'
-    +'⚠ <b>"'+item.name+'"</b> 항목을 삭제하면 <b>모든 사이트의 해당 항목 데이터가 영구 삭제</b>됩니다.'
+    +'⚠ <b>"'+_esc(item.name)+'"</b> 항목을 삭제하면 <b>모든 사이트의 해당 항목 데이터가 영구 삭제</b>됩니다.'
     +'<br>이 작업은 되돌릴 수 없습니다.</div>'
     +'<div class="mfoot">'
     +'<button class="btn sm" onclick="cm()">취소</button>'
@@ -1460,7 +1470,7 @@ function openEditEquipUnit(unitId){
   var unit=S.equipUnits.find(function(u){return u.id===unitId;});
   if(!unit) return;
   var siteOpts=S.sites.map(function(s){
-    return '<option value="'+s.id+'"'+(s.id===unit.siteId?' selected':'')+'>'+s.name+'</option>';
+    return '<option value="'+s.id+'"'+(s.id===unit.siteId?' selected':'')+'>'+_esc(s.name)+'</option>';
   }).join('');
   // 프로젝트 관리 연동으로 만들어진 행은 고객사(가상 사이트) 항목을 맨 앞에 두어 저장해도 구분이 바뀌지 않게 한다
   if(_eqIsVirtualSiteId(unit.siteId)){
@@ -1478,9 +1488,9 @@ function openEditEquipUnit(unitId){
     +(projOpts?'<div class="fg" id="eq_edit_unit_proj_wrap"><label class="fl">프로젝트</label>'
       +'<select id="eq_edit_unit_proj">'+projOpts+'</select></div>':'<div id="eq_edit_unit_proj_wrap"></div>')
     +'<div class="fg"><label class="fl">라인명 (선택)</label>'
-    +'<input type="text" id="eq_edit_unit_line" value="'+(unit.lineName||'')+'" autocorrect="off" autocomplete="off" spellcheck="false"></div>'
+    +'<input type="text" id="eq_edit_unit_line" value="'+_esc(unit.lineName||'')+'" autocorrect="off" autocomplete="off" spellcheck="false"></div>'
     +'<div class="fg"><label class="fl">호기명</label>'
-    +'<input type="text" id="eq_edit_unit_name" value="'+(unit.unitName||'')+'" autocorrect="off" autocomplete="off" spellcheck="false"></div>'
+    +'<input type="text" id="eq_edit_unit_name" value="'+_esc(unit.unitName||'')+'" autocorrect="off" autocomplete="off" spellcheck="false"></div>'
     +typeRow
     +'<div class="mfoot">'
     +'<button class="btn sm" onclick="cm()">취소</button>'
@@ -1528,11 +1538,11 @@ function openCopyEquipUnit(fromUnitId){
   var targets=S.equipUnits.filter(function(u){return u.id!==fromUnitId&&u.siteId===from.siteId;});
   if(!targets.length){alert('복사할 대상 호기가 없습니다.\n같은 사이트에 호기를 먼저 추가해주세요.');return;}
   var chkHtml=targets.map(function(u){
-    return '<label class="chkrow"><input type="checkbox" class="eq_copy_target" value="'+u.id+'"> '+(u.lineName?u.lineName+' - ':'')+u.unitName+'</label>';
+    return '<label class="chkrow"><input type="checkbox" class="eq_copy_target" value="'+u.id+'"> '+_esc((u.lineName?u.lineName+' - ':'')+u.unitName)+'</label>';
   }).join('');
   mw('<div class="mtit">호기 복사</div>'
     +'<div style="font-size:11px;color:#888;margin-bottom:12px">'
-    +'<b>'+(from.lineName?from.lineName+' - ':'')+from.unitName+'</b>의 데이터를 복사할 대상을 선택하세요.'
+    +'<b>'+_esc((from.lineName?from.lineName+' - ':'')+from.unitName)+'</b>의 데이터를 복사할 대상을 선택하세요.'
     +'<br><span style="color:#cc8010">선택한 호기의 기존 데이터가 덮어쓰입니다.</span></div>'
     +'<div style="max-height:200px;overflow-y:auto;border:1px solid var(--bd-light);border-radius:5px;padding:8px 10px">'
     +chkHtml+'</div>'
@@ -1551,7 +1561,11 @@ function execCopyEquipUnit(fromUnitId){
     var target=S.equipUnits.find(function(u){return u.id===el.value;});
     if(target){
       var keep=(target.cells||{})[_EQ_AGING_ID];                    // 에이징은 호기마다 실제로 돌린 기록이라 복사하지 않는다
+      var prev=target.cells||{}, now=Date.now();
       target.cells=deepCopy(from.cells||{}); delete target.cells[_EQ_AGING_ID];
+      // 대상에만 있던 칸은 빈 칸으로 남기고, 복사한 칸은 지금 저장한 것으로 표시해야 병합에서 예전 값이 되살아나지 않는다
+      Object.keys(prev).forEach(function(k){ if(k!==_EQ_AGING_ID&&!target.cells[k]) target.cells[k]={na:false,planDate:'',percent:0,doneDate:'',note:''}; });
+      Object.keys(target.cells).forEach(function(k){ target.cells[k].mt=now; });
       if(keep) target.cells[_EQ_AGING_ID]=keep;
       target.cellsMt=Date.now();_touch(target);
     }

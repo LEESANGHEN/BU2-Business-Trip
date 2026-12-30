@@ -27,7 +27,7 @@ var _tombMap=(function(){
   var cutoff=Date.now()-30*24*60*60*1000;
   Object.keys(m).forEach(function(type){
     Object.keys(m[type]||{}).forEach(function(id){
-      if(typeof m[type][id]!=='number'||m[type][id]<cutoff)delete m[type][id];
+      if(typeof m[type][id]!=='number'||(m[type][id]<cutoff&&!(type==='equipUnits'&&id.indexOf('eu_mp_')===0)))delete m[type][id];
     });
     if(!Object.keys(m[type]).length)delete m[type];
   });
@@ -173,6 +173,36 @@ function _viPostMerge(winner,loser){
   if(loser.changelog&&loser.changelog.length>(winner.changelog||[]).length){
     winner.changelog=loser.changelog;
   }
+}
+/* equipUnits 전용 postMerge — 호기 1행 안의 칸·일일보고는 따로 합친다.
+   행 전체는 mt가 큰 쪽이 이기지만, 다른 사람이 저장한 다른 칸까지 되돌리지 않도록 칸마다 저장 시각(cell.mt)을 비교한다 */
+function _eqCellPristine(c){
+  // 자동 생성 직후의 빈 칸(사람이 한 번도 저장하지 않음)
+  return !c||(!c.mt&&c.note===undefined&&!(parseFloat(c.percent)>0)&&!c.doneDate&&!c.planDate&&!c.na&&!c.agStart);
+}
+function _euPostMerge(winner,loser){
+  var lc=loser.cells;
+  if(lc&&typeof lc==='object'){
+    var wc=(winner.cells&&typeof winner.cells==='object')?winner.cells:{}, limit=Date.now()+864e5;
+    Object.keys(lc).forEach(function(k){
+      var w=wc[k], l=lc[k]; if(!l) return;
+      var wm=Number(w&&w.mt)||0, lm=Number(l.mt)||0;
+      if(wm>limit) wm=0; if(lm>limit) lm=0;
+      if(!w||lm>wm||(lm===wm&&_eqCellPristine(w)&&!_eqCellPristine(l))) wc[k]=l;
+    });
+    winner.cells=wc;
+    winner.cellsMt=Math.max(Number(winner.cellsMt)||0,Number(loser.cellsMt)||0)||winner.cellsMt;
+  }
+  if((winner.dailyReports&&winner.dailyReports.length)||(loser.dailyReports&&loser.dailyReports.length)){
+    var byId={}, order=[];
+    (winner.dailyReports||[]).concat(loser.dailyReports||[]).forEach(function(r){
+      if(!r||!r.id||_isDeleted('dailyReports',r.id)) return;
+      if(!byId[r.id]){ byId[r.id]=r; order.push(r.id); }
+      else if((Number(r.at)||0)>(Number(byId[r.id].at)||0)) byId[r.id]=r;
+    });
+    winner.dailyReports=order.map(function(id){return byId[id];});
+  }
+  if(loser.lastExcel&&(!winner.lastExcel||(Number(loser.lastExcel.at)||0)>(Number(winner.lastExcel.at)||0))) winner.lastExcel=loser.lastExcel;
 }
 /* schedules 전용 정규화 (Sheets 행 → 로컬 형식) */
 function _normSchedRec(sc){
@@ -561,6 +591,8 @@ function restoreFromBackupFile(){
             if(!r||!r.id)return;
             if(_isDeleted(type,r.id))_unmarkDeleted(type,r.id);
             _touch(r);
+            // 설비 호기는 칸마다 저장 시각으로 병합하므로 복원한 칸도 지금 시각으로 표시한다
+            if(type==='equipUnits'&&r.cells) Object.keys(r.cells).forEach(function(k){if(r.cells[k])r.cells[k].mt=Date.now();});
           });
         });
         if(S.visionTemplate)S.visionTemplate.mt=Date.now();
@@ -577,6 +609,7 @@ var _saveDebounceTimer=null; // debounce 타이머
 var _saveInFlight=false;     // 현재 Sheets POST 진행 중
 var _savePending=false;      // 진행 중에 추가 저장 요청 있음
 var _saveRetryTimer=null;    // GET 실패로 이번 저장을 건너뛴 뒤 재시도 타이머
+var _lastPullTs=0;           // 마지막으로 서버 데이터를 읽은 시각
 
 function saveData(){
   // 1. 즉시 localStorage 캐시 업데이트 (새로고침·오프라인 시 최신 상태 보장)
@@ -634,7 +667,7 @@ function _flushToSheets(){
     if(sheetsData.equipItems&&sheetsData.equipItems.length)
       S.equipItems=_mergeArr('equipItems',S.equipItems,sheetsData.equipItems);
     if(sheetsData.equipUnits&&sheetsData.equipUnits.length)
-      S.equipUnits=_mergeArr('equipUnits',S.equipUnits,sheetsData.equipUnits,{protectField:'cells'});
+      S.equipUnits=_mergeArr('equipUnits',S.equipUnits,sheetsData.equipUnits,{protectField:'cells',postMerge:_euPostMerge});
     if(sheetsData.equipProjects&&sheetsData.equipProjects.length)
       S.equipProjects=_mergeArr('equipProjects',S.equipProjects,sheetsData.equipProjects);
     if(sheetsData.masterProjects&&sheetsData.masterProjects.length)
@@ -662,9 +695,9 @@ function _flushToSheets(){
   function _onDone(ok){
     _saveInFlight=false;
     if(ok){
-      try{localStorage.removeItem(CACHE_DIRTY_KEY);}catch(e){}
+      // 전송 중에 생긴 다음 변경이 남아 있으면 '미저장' 표시를 유지한다(그 사이 창을 닫아도 다음에 올라가게)
+      if(!_savePending&&!_saveDebounceTimer){ try{localStorage.removeItem(CACHE_DIRTY_KEY);}catch(e){} }
       _tombClearFlushDone(); // 서버 tombstone 해제 완료 — 대기열 비움
-      S._schCache=null; // 캐시 무효화 — 다음 saveData 시 Sheets에서 최신 데이터 재조회
       updateConnStatus('ok');
       var _ctxt=document.getElementById('connTxt');
       if(_ctxt){
@@ -680,12 +713,11 @@ function _flushToSheets(){
     if(_savePending){_savePending=false;_flushToSheets();}
   }
 
-  // 6. Sheets 조회 캐시(10초) → merge → POST
-  var _now=Date.now();
-  var _cacheOk=S._schCache&&S._schCache.ts&&(_now-S._schCache.ts)<10000;
-  var fetchPromise=_cacheOk
-    ? Promise.resolve(S._schCache.data)
-    : fetch(url+'?action=load').then(function(r){return r.json();}).then(function(d){S._schCache={data:d,ts:_now};return d;});
+  // 6. 서버 최신 데이터 → merge → POST (저장 직전에 항상 새로 읽는다)
+  var fetchPromise=fetch(url+'?action=load').then(function(r){return r.json();}).then(function(d){
+    if(!d||d.error) throw new Error((d&&d.error)||'load failed');
+    return d;
+  });
 
   // GET 실패 시 병합 없이 맹목적으로 POST하지 않음(방어적 이중 안전망 — 서버가 이제 병합 권위지만
   // 그래도 로컬이 방금 병합한 sheetsData 없이 쏘는 걸 피함) — dirty 유지하고 잠시 후 재시도
@@ -991,80 +1023,15 @@ function sheetsLoad(){
 function loadFromSheets(callback){
   var url=getSheetsUrl();
   if(!url||location.protocol==='file:'){
+    S._serverLoaded=true;
     if(callback)callback();return;
   }
-  // 로컬에 미확인 변경사항이 있으면 Sheets로 PUSH 후 정상 로드
+  // 미저장 변경이 있어도 먼저 서버를 읽어 병합한 뒤에 저장한다(병합 없이 올리면 다른 사람의 입력을 덮어쓴다)
   var isDirty=false;
   try{isDirty=!!localStorage.getItem(CACHE_DIRTY_KEY);}catch(e){}
   var led=document.getElementById('connLed');
   var txt=document.getElementById('connTxt');
   if(led){led.className='conn-led chk';txt.textContent=isDirty?'미저장 동기화 중...':'동기화 중...';}
-  if(isDirty){
-    // 로컬 데이터를 Sheets로 밀어넣고 dirty 해제 후 콜백 (tombstone 포함 — 삭제 기록 전파)
-    fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},
-      body:JSON.stringify({action:'save',groups:S.groups,sites:S.sites,
-        projects:S.projects,schedules:S.schedules,events:S.events,workTasks:S.workTasks,
-        equipItems:S.equipItems,equipUnits:S.equipUnits,equipSiteOrder:S.equipSiteOrder,equipProjects:S.equipProjects,
-        visionTemplate:S.visionTemplate,visionEquips:S.visionEquips,masterProjects:S.masterProjects,pedestalRows:S.pedestalRows,appTitle:S.appTitle,labelOverrides:S.labelOverrides,
-        deletedIds:_tombList(),
-        clearDeletedIds:_tombClearQueue,
-        deletedScheduleIds:_deletedScIds(),
-        deviceTag:getDeviceTag()})
-    }).then(function(r){return r.json();})
-    .then(function(data){
-      _handleSyncIssues(data);
-      if(!data.error){
-        try{localStorage.removeItem(CACHE_DIRTY_KEY);}catch(e){}
-        _tombClearFlushDone();
-        if(led){led.className='conn-led chk';txt.textContent='변경사항 확인 중...';}
-        // push 완료 후 Sheets 최신 데이터를 pull하여 다른 PC의 변경사항 반영
-        fetch(url+'?action=load')
-          .then(function(r2){if(!r2.ok)throw new Error('HTTP '+r2.status);return r2.json();})
-          .then(function(pulled){
-            if(!pulled.error){
-              _absorbTombs(pulled.deletedIds);
-              if(pulled.deletedScheduleIds&&pulled.deletedScheduleIds.length){
-                pulled.deletedScheduleIds.forEach(function(id){if(!_isDeletedSc(id))_markDeletedSc(id);});
-              }
-              _purgeTombstoned();
-              if(pulled.schedules&&pulled.schedules.length)S.schedules=_mergeArr('schedules',S.schedules,pulled.schedules,{normFn:_normSchedRec});
-              if(pulled.sites&&pulled.sites.length)S.sites=_mergeArr('sites',S.sites,pulled.sites);
-              if(pulled.projects&&pulled.projects.length)S.projects=_mergeArr('projects',S.projects,pulled.projects);
-              if(pulled.events&&pulled.events.length)S.events=_mergeArr('events',S.events,pulled.events,{normFn:_normEventRec});
-              if(pulled.workTasks&&pulled.workTasks.length)S.workTasks=_mergeArr('workTasks',S.workTasks,pulled.workTasks,{normFn:_normWtRec});
-              if(pulled.equipItems&&pulled.equipItems.length)S.equipItems=_mergeArr('equipItems',S.equipItems,pulled.equipItems);
-              if(pulled.equipUnits&&pulled.equipUnits.length)S.equipUnits=_mergeArr('equipUnits',S.equipUnits,pulled.equipUnits,{protectField:'cells'});
-              if(pulled.equipProjects&&pulled.equipProjects.length)S.equipProjects=_mergeArr('equipProjects',S.equipProjects,pulled.equipProjects);
-              if(pulled.masterProjects&&pulled.masterProjects.length)S.masterProjects=_mergeArr('masterProjects',S.masterProjects,pulled.masterProjects);
-              if(pulled.pedestalRows&&pulled.pedestalRows.length)S.pedestalRows=_mergeArr('pedestalRows',S.pedestalRows,pulled.pedestalRows);
-              if(pulled.appTitle!==undefined) S.appTitle=pulled.appTitle;
-              if(pulled.labelOverrides!==undefined) S.labelOverrides=pulled.labelOverrides;
-              if(pulled.visionEquips&&pulled.visionEquips.length)S.visionEquips=_mergeArr('visionEquips',S.visionEquips,pulled.visionEquips,{protectField:'data',postMerge:_viPostMerge});
-              if(pulled.visionTemplate&&pulled.visionTemplate.categories&&pulled.visionTemplate.categories.length){
-                if(Number(pulled.visionTemplate.mt||0)>Number((S.visionTemplate||{}).mt||0)){
-                  S.visionTemplate=pulled.visionTemplate;_migrateVisionTemplate();
-                }
-              }
-              saveCache({groups:S.groups,sites:S.sites,projects:S.projects,schedules:S.schedules,events:S.events,workTasks:S.workTasks,equipItems:S.equipItems,equipUnits:S.equipUnits,equipSiteOrder:S.equipSiteOrder,equipProjects:S.equipProjects,visionTemplate:S.visionTemplate,visionEquips:S.visionEquips,masterProjects:S.masterProjects,pedestalRows:S.pedestalRows,appTitle:S.appTitle,labelOverrides:S.labelOverrides});
-            }
-            if(led){led.className='conn-led ok';txt.textContent='동기화 완료';}
-            if(callback)callback();
-          })
-          .catch(function(){
-            if(led){led.className='conn-led ok';txt.textContent='동기화 완료';}
-            if(callback)callback();
-          });
-      } else {
-        if(led){led.className='conn-led err';txt.textContent='동기화 실패';}
-        if(callback)callback();
-      }
-    })
-    .catch(function(){
-      if(led){led.className='conn-led err';txt.textContent='동기화 실패';}
-      if(callback)callback();
-    });
-    return;
-  }
   fetch(url+'?action=load')
     .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
     .then(function(data){
@@ -1111,7 +1078,7 @@ function loadFromSheets(callback){
       // ── equipUnits: cells 안전 병합 (string 오염 차단 + 레거시 cells 보존) ──
       if(data.equipUnits&&data.equipUnits.length){
         S.equipUnits=_mergeArr('equipUnits',S.equipUnits,data.equipUnits,{
-          protectField:'cells',
+          protectField:'cells',postMerge:_euPostMerge,
           normFn:function(su){if(su.cells&&typeof su.cells!=='object')su.cells={};return su;}
         });
       } else if(S.equipUnits&&S.equipUnits.length){
@@ -1120,12 +1087,13 @@ function loadFromSheets(callback){
       }
 
       // ── equipSiteOrder / equipProjects / masterProjects ──
-      if(data.equipSiteOrder&&data.equipSiteOrder.length)S.equipSiteOrder=data.equipSiteOrder;
+      if(data.equipSiteOrder&&data.equipSiteOrder.length&&!(isDirty&&S.equipSiteOrder&&S.equipSiteOrder.length))S.equipSiteOrder=data.equipSiteOrder;
       if(data.equipProjects&&data.equipProjects.length)S.equipProjects=_mergeArr('equipProjects',S.equipProjects,data.equipProjects);
       if(data.masterProjects&&data.masterProjects.length)S.masterProjects=_mergeArr('masterProjects',S.masterProjects,data.masterProjects);
       if(data.pedestalRows&&data.pedestalRows.length)S.pedestalRows=_mergeArr('pedestalRows',S.pedestalRows,data.pedestalRows);
-      if(data.appTitle!==undefined) S.appTitle=data.appTitle;
-      if(data.labelOverrides!==undefined) S.labelOverrides=data.labelOverrides;
+      // 저장 전인 로컬 변경이 있으면 제목·라벨은 로컬 값을 지킨다
+      if(!isDirty&&data.appTitle!==undefined) S.appTitle=data.appTitle;
+      if(!isDirty&&data.labelOverrides!==undefined) S.labelOverrides=data.labelOverrides;
 
       // ── visionTemplate: Sheets가 더 최신(mt)일 때만 교체 → 마이그레이션도 함께 적용 ──
       if(data.visionTemplate&&data.visionTemplate.categories&&data.visionTemplate.categories.length){
@@ -1145,9 +1113,9 @@ function loadFromSheets(callback){
 
       var _cacheSnap={groups:S.groups,sites:S.sites,projects:S.projects,schedules:S.schedules,events:S.events,workTasks:S.workTasks,equipItems:S.equipItems,equipUnits:S.equipUnits,equipSiteOrder:S.equipSiteOrder,equipProjects:S.equipProjects,visionTemplate:S.visionTemplate,visionEquips:S.visionEquips,masterProjects:S.masterProjects,pedestalRows:S.pedestalRows,appTitle:S.appTitle,labelOverrides:S.labelOverrides};
       saveCache(_cacheSnap);
-      // saveData()의 30초 merge 캐시도 갱신 (로드 직후 저장 시 추가 GET 방지)
-      S._schCache={data:_cacheSnap,ts:Date.now()};
+      S._serverLoaded=true; _lastPullTs=Date.now();
       if(led){led.className='conn-led ok';txt.textContent='연결 정상';}
+      if(isDirty) saveData();
       if(callback)callback();
     })
     .catch(function(err){
@@ -1246,7 +1214,7 @@ document.addEventListener('DOMContentLoaded', function(){
     applyLanguage(); // Sheets의 최신 커스텀 타이틀 반영
     renderAll(); // Sheets 최신 데이터로 교체
     // 프로젝트 관리 연동 — 이관일 2일 전이 된 프로젝트의 HQ 설비 셋업 진행률 행을 (탭을 열지 않아도) 자동 생성
-    if(typeof syncEquipFromMasterProjects==='function'&&syncEquipFromMasterProjects()){
+    if(S._serverLoaded&&typeof syncEquipFromMasterProjects==='function'&&syncEquipFromMasterProjects()){
       saveData();
       if(_activeTab==='equip') renderEquipTab();
     }
@@ -1259,22 +1227,38 @@ document.addEventListener('DOMContentLoaded', function(){
       fetch(url+'?action=ping').catch(function(){});
     }, 4*60*1000); // 4분
   })();
-  // 5분마다 배경 데이터 갱신 — 렌더링 없이 S와 캐시만 최신화
-  // (다음 저장 시 최신 Sheets 데이터 기준으로 merge되어 다른 사용자 입력 보호)
+  // 5분마다, 그리고 화면으로 돌아올 때 서버 최신 데이터를 받는다.
+  // 바뀐 내용이 있고 입력 중이 아니면 화면도 다시 그린다(다른 사람이 체크한 내용이 안 보이던 문제)
   (function bgRefresh(){
     var url=getSheetsUrl();
     if(!url||location.protocol==='file:')return;
-    setInterval(function(){
-      var mc=document.getElementById('mc');
-      var isModalOpen=(mc&&mc.innerHTML&&mc.innerHTML.length>0);
-      if(isModalOpen) return; // 모달/폼 입력 중에는 배경 갱신 건너뜀
-      if(_activeTab==='vision') return; // Vision 탭은 자체 2분 타이머가 처리
-      // 배경에서 데이터만 갱신 (S + 캐시 업데이트, 렌더링 없음)
-      // 다음 저장 시 최신 데이터 기준으로 merge되어 다른 사용자 입력 보호
-      loadFromSheets(function(){ /* 렌더링 없음 — 깜빡임 방지 */ });
-    }, 5*60*1000); // 5분
+    setInterval(_refreshFromServer, 5*60*1000);
+    var onReturn=function(){ if(document.visibilityState==='visible'&&Date.now()-_lastPullTs>30000) _refreshFromServer(); };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('focus', onReturn);
   })();
 });
+
+/* ── 서버 최신 데이터 반영 ── */
+function _isUserEditing(){
+  var mc=document.getElementById('mc');
+  if(mc&&mc.innerHTML&&mc.innerHTML.length>0) return true;          // 모달/폼 입력 중
+  var a=document.activeElement;
+  return !!(a&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
+}
+function _dataSig(){
+  return JSON.stringify([S.masterProjects,S.equipUnits,S.equipItems,S.pedestalRows,S.schedules,S.sites,S.projects,S.events,S.workTasks]);
+}
+var _refreshing=false;
+function _refreshFromServer(){
+  if(_refreshing||_isUserEditing()||_activeTab==='vision') return;
+  _refreshing=true; _lastPullTs=Date.now();
+  var before=_dataSig();
+  loadFromSheets(function(){
+    _refreshing=false;
+    if(!_isUserEditing()&&_dataSig()!==before) renderAll();
+  });
+}
 
 /* ════════════════════════════════════════════
    탭 전환
@@ -1315,6 +1299,7 @@ function switchTab(tab){
   document.getElementById('equipTools').style.display=tab==='equip'?'flex':'none';
   document.getElementById('setupTools').style.display=tab==='setup'?'flex':'none';
   if(tab==='home') renderHomeTab();
+  if(tab==='gantt'&&!_ganttScrollBootstrapped){initTL();renderHeader();renderGantt();}   // 처음 열 때 오늘 위치로
   if(tab==='projects') renderProjectsTab();
   if(tab==='pedestal') renderPedestalTab();
   if(tab==='setup') renderSetupTab();

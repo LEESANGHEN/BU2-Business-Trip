@@ -415,11 +415,13 @@ function eqrPickUpload(){
   inp.onchange=function(){ if(inp.files&&inp.files.length) eqrHandleFiles(Array.prototype.slice.call(inp.files)); };
   inp.click();
 }
+var _eqrBatchKeys={};
 function eqrHandleFiles(files){
   _ensureExcelJS(function(){
     var ind=(typeof showInd==='function')?showInd('보고 엑셀을 읽는 중...'):null;
     var plans=[];
     var chain=Promise.resolve();
+    _eqrBatchKeys={};
     files.forEach(function(f){
       chain=chain.then(function(){
         return f.arrayBuffer().then(function(buf){
@@ -481,9 +483,19 @@ function _eqrBuildPlans(wb,fileName){
     var keys={}, addKeys={}, owner={};
     plans.forEach(function(p){
       if(!p.unit) return;
-      keys[p.unit.id]={}; addKeys[p.unit.id]={};
+      keys[p.unit.id]={}; addKeys[p.unit.id]=_eqrBatchKeys[p.unit.id]||(_eqrBatchKeys[p.unit.id]={});
       (p.unit.dailyReports||[]).forEach(function(x){ owner[x.id]=p.unit.id; keys[p.unit.id][_eqrReportKey(x)]=true; });
     });
+    // 같은 _id가 여러 행에 있으면(어제 행을 통째로 복사) 내려받은 값 그대로인 행만 원본으로 본다
+    var keepRow={}, keepSame={};
+    for(var n0=2;n0<=dr.rowCount;n0++){
+      var nr=dr.getRow(n0), id0=_eqrCellText(nr.getCell(8+off)).trim();
+      if(!id0) continue;
+      var base0=null;
+      Object.keys(baseU).forEach(function(k){ var b=(baseU[k].reports||{})[id0]; if(b) base0=b; });
+      var same0=!!(base0&&_eqrParseDate(nr.getCell(1+off)).val===base0.d&&_eqrCap(_eqrCellText(nr.getCell(5+off)))===_eqrCap(base0.w));
+      if(keepRow[id0]===undefined||(same0&&!keepSame[id0])){ keepRow[id0]=n0; keepSame[id0]=same0; }
+    }
     for(var q=2;q<=dr.rowCount;q++){
       var rw=dr.getRow(q);
       var lab=ver>=2?_eqrCellText(rw.getCell(1)).trim():'';
@@ -491,6 +503,7 @@ function _eqrBuildPlans(wb,fileName){
       var f={a:_eqrCap(_eqrCellText(rw.getCell(2+off))),c:_eqrCap(_eqrCellText(rw.getCell(3+off))),h:_eqrCellText(rw.getCell(4+off)).trim(),
         w:_eqrCap(_eqrCellText(rw.getCell(5+off))),i:_eqrCap(_eqrCellText(rw.getCell(6+off))),p:_eqrCap(_eqrCellText(rw.getCell(7+off)))};
       var rid=_eqrCellText(rw.getCell(8+off)).trim();
+      if(rid&&keepRow[rid]!==q) rid='';
       var anyText=f.a||f.c||f.h||f.w||f.i||f.p;
       if(date.blank&&!anyText) continue;
       var tag='일일업무보고 '+q+'행'+(lab?' ['+lab+']':'');
@@ -515,8 +528,17 @@ function _eqrBuildPlans(wb,fileName){
         if(!np){ lost.warnings.push(tag+'('+date.val+'): '+(lab?'알 수 없는 호기라':'호기가 선택되지 않아')+' 건너뜀 — 「호기」 칸에서 호기를 선택해 주세요'); continue; }
         if(!np.unit) continue;                                   // 사이트에 없는 호기는 호기 단위 오류로 이미 표시됨
         var k=_eqrReportKey(rec), uid=np.unit.id;
-        if(keys[uid][k]||addKeys[uid][k]){ np.skipped.push(tag+'('+date.val+'): 이미 같은 보고가 있어 반영하지 않음'); continue; }
-        addKeys[uid][k]=true; np.repAdds.push(rec);
+        var full=k+'|'+(rec.issue||'').replace(/\s+/g,'')+'|'+(rec.plan||'').replace(/\s+/g,'');
+        if(addKeys[uid][full]){ np.skipped.push(tag+'('+date.val+'): 이미 같은 보고가 있어 반영하지 않음'); continue; }
+        addKeys[uid][full]=true;
+        var prev=rec.work?(np.unit.dailyReports||[]).find(function(x){return x.src==='excel'&&_eqrReportKey(x)===k;}):null;
+        if(prev){
+          var iss=rec.issue||prev.issue||'', pln=rec.plan||prev.plan||'';
+          if(_eqrCap(prev.issue||'')===_eqrCap(iss)&&_eqrCap(prev.plan||'')===_eqrCap(pln)){ np.skipped.push(tag+'('+date.val+'): 이미 같은 보고가 있어 반영하지 않음'); continue; }
+          rec.issue=iss; rec.plan=pln; np.repUpdates.push({id:prev.id,rec:rec,before:prev}); continue;
+        }
+        if(keys[uid][k]&&!rec.issue&&!rec.plan){ np.skipped.push(tag+'('+date.val+'): 이미 같은 보고가 있어 반영하지 않음'); continue; }
+        np.repAdds.push(rec);
       }
     }
     plans.forEach(function(p){
@@ -539,7 +561,14 @@ function _eqrPlanProgress(plan,ws,baseUnit){
     var id=_eqrCellText(row.getCell(6)).trim(), nm=_eqrCellText(row.getCell(2)).trim();
     if(id==='__agStart'||id==='__agEnd'){ agIn[id==='__agStart'?'s':'e']=_eqrParseDate(row.getCell(3)); continue; }
     var it=byId[id]||byName[nm];
-    if(!it) continue;
+    if(!it){
+      var known=(S.equipItems||[]).find(function(x){return x.id===id;});
+      if(known){
+        var b0=bcells[id]||{d:'',n:''}, d1=_eqrParseDate(row.getCell(3)), n1=_eqrCap(_eqrCellText(row.getCell(5)));
+        if((!d1.err&&!d1.blank&&d1.val!==b0.d)||(n1&&n1!==_eqrCap(b0.n||''))) plan.warnings.push('「'+known.name+'」은 지금 사이트에서 해당 없음·숨김 상태라 반영하지 않음');
+      }
+      continue;
+    }
     if(seen[it.id]) continue; seen[it.id]=true;
     var b=bcells[it.id]||{d:'',n:''};
     var cur=(unit.cells||{})[it.id], curDone=_eqrDone(cur), curD=curDone?(cur.doneDate||''):'', curN=cur&&cur.note?cur.note:'';
@@ -550,13 +579,15 @@ function _eqrPlanProgress(plan,ws,baseUnit){
     else {
       var newD=pd.blank?'':pd.val;
       var dateSame=newD?(curDone&&curD===newD):!curDone;   // 사이트 값이 이미 같으면 반영할 것이 없다(같은 파일 재업로드)
-      if(newD!==b.d&&!dateSame){
-        plan.cellChanges.push({itemId:it.id,name:it.name,kind:'date',from:b.d,to:newD,site:curD,siteDiff:(curD!==b.d)||(!curDone&&!!b.d)});
+      var undoD=!newD&&!b.d&&curDone&&cur.xl&&cur.xl.k===plan.exportedAt&&cur.xl.d===curD;   // 같은 파일로 올렸던 완료일을 지운 경우
+      if((newD!==b.d&&!dateSame)||undoD){
+        plan.cellChanges.push({itemId:it.id,name:it.name,kind:'date',from:undoD?curD:b.d,to:newD,site:curD,siteDiff:(curD!==b.d)||(!curDone&&!!b.d)});
       }
     }
     var newN=_eqrCap(_eqrCellText(row.getCell(5)));
-    if(newN!==_eqrCap(b.n||'')&&newN!==_eqrCap(curN)){
-      plan.cellChanges.push({itemId:it.id,name:it.name,kind:'note',from:b.n||'',to:newN,site:curN,siteDiff:_eqrCap(curN)!==_eqrCap(b.n||'')});
+    var undoN=!newN&&!b.n&&curN&&cur.xlN&&cur.xlN.k===plan.exportedAt&&cur.xlN.d===_eqrCap(curN);
+    if((newN!==_eqrCap(b.n||'')&&newN!==_eqrCap(curN))||undoN){
+      plan.cellChanges.push({itemId:it.id,name:it.name,kind:'note',from:undoN?curN:(b.n||''),to:newN,site:curN,siteDiff:_eqrCap(curN)!==_eqrCap(b.n||'')});
     }
   }
   // 에이징 기간
@@ -629,6 +660,12 @@ function eqrApplyPlans(){
       if(c.kind==='date'){ cell.percent=c.to?100:0; cell.doneDate=c.to||''; }
       else if(c.kind==='aging') cell=_eqAgingCell(c.to.s,c.to.e,cell.note);
       else cell.note=c.to;
+      var raw=unit.cells[c.itemId]||{};
+      if(raw.xl) cell.xl=raw.xl;
+      if(raw.xlN) cell.xlN=raw.xlN;
+      if(c.kind==='date') cell.xl={k:p.exportedAt,d:c.to||''};
+      if(c.kind==='note') cell.xlN={k:p.exportedAt,d:_eqrCap(c.to||'')};
+      cell.mt=now;
       unit.cells[c.itemId]=cell; cellN++; any=true;
     });
     if(p.repAdds.length||p.repUpdates.length){
@@ -690,5 +727,6 @@ function eqrDeleteReport(unitId,rid){
   var r=unit.dailyReports.find(function(x){return x.id===rid;}); if(!r) return;
   if(!confirm(r.date+' 일일보고를 삭제하시겠습니까?\n(이미 받아 간 엑셀의 같은 줄을 다시 올려도 삭제한 보고는 되살아나지 않습니다)')) return;
   unit.dailyReports=unit.dailyReports.filter(function(x){return x.id!==rid;});
+  _markDeleted('dailyReports',rid);
   _touch(unit); saveData(); renderEquipGrid(); eqrOpenReports(unitId);
 }

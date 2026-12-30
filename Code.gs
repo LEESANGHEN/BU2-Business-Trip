@@ -29,13 +29,9 @@
  *    (URL은 그대로 유지되므로 앱 쪽 설정은 따로 바꿀 필요 없음)
  *
  * ── 참고 ──────────────────────────────────────────────────
- * 이 백엔드는 저장할 때마다 전체 데이터를 통째로 저장/불러오는 단순한 방식입니다.
- * BU3 원본 앱이 쓰던 "레코드 단위 병합 + 삭제 기록(tombstone)" 서버 로직은
- * Google 쪽에 비공개로 배포되어 있어 소스를 확인할 수 없었기 때문에 그대로
- * 옮기지 못했습니다. BU2처럼 소수 인원이 순차적으로 입력하는 규모에서는
- * 이 단순 저장 방식으로 충분히 안전하게 동작하지만, 여러 사람이 "정확히 동시에"
- * 각자 다른 PC에서 저장을 누르는 극히 드문 경우에는 마지막에 저장한 내용이
- * 우선합니다 (먼저 저장한 사람의 변경 중 겹치는 항목이 있으면 덮어써질 수 있음).
+ * 저장은 잠금(LockService) 안에서 저장돼 있는 데이터와 레코드 단위(id, 수정시각 mt)로
+ * 병합한다. 여러 사람이 동시에 저장해도 서로 다른 레코드·설비 호기의 서로 다른 칸은
+ * 지워지지 않는다. 삭제는 deletedIds(삭제 기록)로 전달한다.
  */
 
 var SHEET_NAME = 'BU2_TRIP_DATA';
@@ -75,14 +71,90 @@ function _readState_() {
 
 function _writeState_(obj) {
   var sh = _getSheet_();
-  sh.clearContents();
   var raw = JSON.stringify(obj);
   var rows = [];
   for (var i = 0; i < raw.length; i += CHUNK_SIZE) {
     rows.push([raw.substring(i, i + CHUNK_SIZE)]);
   }
   if (!rows.length) rows.push(['']);
+  // 먼저 비우지 않고 덮어쓴 뒤 남는 행만 지운다(중간에 실패해도 시트가 빈 상태로 남지 않게)
+  var lastRow = sh.getLastRow();
   sh.getRange(1, 1, rows.length, 1).setValues(rows);
+  if (lastRow > rows.length) sh.getRange(rows.length + 1, 1, lastRow - rows.length, 1).clearContent();
+}
+
+/* ── 레코드 단위 병합 (클라이언트 app.js의 _mergeArr / _euPostMerge와 같은 규칙) ── */
+var RECORD_FIELDS = ['groups', 'sites', 'projects', 'schedules', 'events', 'workTasks',
+                     'equipItems', 'equipUnits', 'equipProjects', 'visionEquips', 'masterProjects', 'pedestalRows'];
+
+function _mergeTombs_(stored, incoming, clear) {
+  var map = {};
+  (stored || []).concat(incoming || []).forEach(function (t) {
+    if (t && t.id && t.type) map[t.type + '|' + t.id] = t;
+  });
+  (clear || []).forEach(function (t) { if (t) delete map[t.type + '|' + t.id]; });
+  // 이름으로 id를 만드는 항목(사이트·프로젝트·그룹)은 30일 뒤 같은 이름을 다시 쓸 수 있게 만료.
+  // 나머지는 오래 안 켠 PC의 옛 데이터가 되살아나지 않도록 계속 보관한다.
+  var cutoff = Date.now() - 30 * 864e5;
+  return Object.keys(map).map(function (k) { return map[k]; }).filter(function (t) {
+    return !(/^(sites|projects|groups)$/.test(t.type) && Number(t.ts) < cutoff);
+  });
+}
+
+function _cellPristine_(c) {
+  return !c || (!c.mt && c.note === undefined && !(parseFloat(c.percent) > 0) && !c.doneDate && !c.planDate && !c.na && !c.agStart);
+}
+
+function _mergeUnit_(winner, loser, dead) {
+  var lc = loser.cells;
+  if (lc && typeof lc === 'object') {
+    var wc = (winner.cells && typeof winner.cells === 'object') ? winner.cells : {};
+    Object.keys(lc).forEach(function (k) {
+      var w = wc[k], l = lc[k];
+      if (!l) return;
+      var wm = Number(w && w.mt) || 0, lm = Number(l.mt) || 0;
+      if (!w || lm > wm || (lm === wm && _cellPristine_(w) && !_cellPristine_(l))) wc[k] = l;
+    });
+    winner.cells = wc;
+    winner.cellsMt = Math.max(Number(winner.cellsMt) || 0, Number(loser.cellsMt) || 0) || winner.cellsMt;
+  }
+  if ((winner.dailyReports && winner.dailyReports.length) || (loser.dailyReports && loser.dailyReports.length)) {
+    var byId = {}, order = [];
+    (winner.dailyReports || []).concat(loser.dailyReports || []).forEach(function (r) {
+      if (!r || !r.id || dead['dailyReports|' + r.id]) return;
+      if (!byId[r.id]) { byId[r.id] = r; order.push(r.id); }
+      else if ((Number(r.at) || 0) > (Number(byId[r.id].at) || 0)) byId[r.id] = r;
+    });
+    winner.dailyReports = order.map(function (id) { return byId[id]; });
+  }
+  if (loser.lastExcel && (!winner.lastExcel || (Number(loser.lastExcel.at) || 0) > (Number(winner.lastExcel.at) || 0))) {
+    winner.lastExcel = loser.lastExcel;
+  }
+}
+
+function _mergeRecords_(type, stored, incoming, dead) {
+  var storedMap = {}, used = {}, out = [], limit = Date.now() + 864e5;
+  (stored || []).forEach(function (r) { if (r && r.id) storedMap[r.id] = r; });
+  (incoming || []).forEach(function (r) {
+    if (!r || !r.id || used[r.id] || dead[type + '|' + r.id]) return;
+    var s = storedMap[r.id], winner = r, loser = s;
+    if (s) {
+      var sm = Number(s.mt) || 0, im = Number(r.mt) || 0;
+      if (sm > limit) sm = 0;
+      if (im > limit) im = 0;
+      if (sm > im) { winner = s; loser = r; }
+      if (type === 'equipUnits') _mergeUnit_(winner, loser, dead);
+    }
+    out.push(winner);
+    used[r.id] = true;
+  });
+  // 보낸 쪽이 아직 모르는 레코드(그 사이 다른 사람이 추가)는 남긴다
+  (stored || []).forEach(function (r) {
+    if (!r || !r.id || used[r.id] || dead[type + '|' + r.id]) return;
+    out.push(r);
+    used[r.id] = true;
+  });
+  return out;
 }
 
 // BU1 확인용 데이터: BU2 상태(_readState_/_writeState_)와 완전히 분리된 시트에 같은 방식(청크)으로 저장한다
@@ -198,7 +270,11 @@ function _getAttachFolder_() {
 function doGet(e) {
   var action = e && e.parameter && e.parameter.action;
   if (action === 'load') {
-    var state = _readState_();
+    // 저장(쓰는 중)과 겹쳐 빈 데이터·일부 데이터를 읽지 않도록 잠금
+    var rl = LockService.getScriptLock();
+    rl.waitLock(30000);
+    var state;
+    try { state = _readState_(); } finally { rl.releaseLock(); }
     var out = {};
     FIELDS.forEach(function (f) {
       if (state[f] !== undefined) {
@@ -227,13 +303,25 @@ function doPost(e) {
   try {
     var body = JSON.parse(e.postData.contents);
     if (body.action === 'save') {
-      var state = _readState_();
-      FIELDS.forEach(function (f) {
-        if (body[f] !== undefined) state[f] = body[f];
-      });
-      if (body.deletedIds !== undefined) state.deletedIds = body.deletedIds;
-      if (body.deletedScheduleIds !== undefined) state.deletedScheduleIds = body.deletedScheduleIds;
-      _writeState_(state);
+      var lock = LockService.getScriptLock();
+      lock.waitLock(30000);
+      try {
+        var state = _readState_();
+        var tombs = _mergeTombs_(state.deletedIds, body.deletedIds, body.clearDeletedIds);
+        var dead = {};
+        tombs.forEach(function (t) { dead[t.type + '|' + t.id] = true; });
+        (body.deletedScheduleIds || []).forEach(function (id) { dead['schedules|' + id] = true; });
+        FIELDS.forEach(function (f) {
+          if (body[f] === undefined) return;
+          state[f] = RECORD_FIELDS.indexOf(f) >= 0 ? _mergeRecords_(f, state[f], body[f], dead) : body[f];
+        });
+        state.deletedIds = tombs;
+        if (body.deletedScheduleIds !== undefined) state.deletedScheduleIds = body.deletedScheduleIds;
+        _writeState_(state);
+        SpreadsheetApp.flush();
+      } finally {
+        lock.releaseLock();
+      }
       return _json_({ ok: true });
     }
     if (body.action === 'saveBu1') {
