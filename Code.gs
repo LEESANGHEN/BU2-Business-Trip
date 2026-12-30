@@ -261,6 +261,9 @@ function _json_(obj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+// 편집기에서 한 번 실행해 Drive 권한을 승인할 때 쓴다
+function testDriveAuth() { return _getAttachFolder_(); }
+
 function _getAttachFolder_() {
   var folders = DriveApp.getFoldersByName(ATTACH_FOLDER_NAME);
   if (folders.hasNext()) return folders.next();
